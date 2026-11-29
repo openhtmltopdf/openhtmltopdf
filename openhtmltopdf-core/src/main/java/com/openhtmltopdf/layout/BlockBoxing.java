@@ -302,7 +302,7 @@ public class BlockBoxing {
         if (onNewPage) {
             Box startBox = localChildren.get(start);
             PageBox startPageBox = c.getRootLayer().getFirstPage(c, startBox);
-            childOffset += startPageBox.getBottom() - startBox.getAbsY();
+            childOffset += startPageBox.getBottom() + c.getExtraSpaceTop() - startBox.getAbsY();
         }
 
         // reset height of parent as it is used for Y-setting of children

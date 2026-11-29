@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<style>
+@page {
+  size: 200px 300px;
+  margin: 10px;
+}
+body {
+  margin: 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  -fs-table-paginate: paginate;
+}
+td {
+  padding: 0;
+}
+thead td {
+  height: 20px;
+  background-color: red;
+}
+/* A category row that must stay with the group that follows it. */
+tbody.category {
+  page-break-after: avoid;
+}
+tbody.category td {
+  height: 20px;
+  background-color: green;
+}
+tbody.group {
+  page-break-inside: avoid;
+}
+tbody.group td {
+  height: 40px;
+  background-color: orange;
+  border-bottom: 2px solid blue;
+}
+</style>
+</head>
+<body>
+<!--
+  The third category fits at the bottom of page one but its group does not, so
+  both move to page two. Page two should start with the repeated red header,
+  followed by the green category and its orange group.
+  https://github.com/danfickle/openhtmltopdf/issues/457
+-->
+<table>
+  <thead><tr><td></td></tr></thead>
+  <tbody class="category"><tr><td></td></tr></tbody>
+  <tbody class="group"><tr><td></td></tr><tr><td></td></tr></tbody>
+  <tbody class="category"><tr><td></td></tr></tbody>
+  <tbody class="group"><tr><td></td></tr><tr><td></td></tr></tbody>
+  <tbody class="category"><tr><td></td></tr></tbody>
+  <tbody class="group"><tr><td></td></tr><tr><td></td></tr></tbody>
+</table>
+</body>
+</html>
