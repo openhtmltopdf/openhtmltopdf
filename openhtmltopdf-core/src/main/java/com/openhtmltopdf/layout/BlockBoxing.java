@@ -302,7 +302,9 @@ public class BlockBoxing {
         if (onNewPage) {
             Box startBox = localChildren.get(start);
             PageBox startPageBox = c.getRootLayer().getFirstPage(c, startBox);
-            childOffset += startPageBox.getBottom() - startBox.getAbsY();
+            // Start below the space reserved for a repeated table header, as
+            // Box.forcePageBreakBefore does. danfickle/openhtmltopdf#457
+            childOffset += startPageBox.getBottom() + c.getExtraSpaceTop() - startBox.getAbsY();
         }
 
         // reset height of parent as it is used for Y-setting of children

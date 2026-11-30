@@ -1202,6 +1202,16 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests that a paginated table still repeats its header when a run of
+     * sections joined by page-break-after: avoid is moved to the next page.
+     * https://github.com/danfickle/openhtmltopdf/issues/457
+     */
+    @Test
+    public void testIssue457PaginatedTableHeadWithAvoidBreakAfter() throws IOException {
+        assertTrue(vt.runTest("issue-457-paginated-table-head-with-avoid-break-after"));
+    }
+
+    /**
      * Tests that a paginated table pushed to the next page does not have too
      * much height in the first body row and the thead section is not orphaned on
      * the first page.
