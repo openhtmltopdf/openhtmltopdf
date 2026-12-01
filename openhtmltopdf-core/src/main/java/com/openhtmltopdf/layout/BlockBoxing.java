@@ -120,7 +120,10 @@ public class BlockBoxing {
                         c.restoreStateForRelayout(savedChildLayoutState);
                         child.resetForRelayout(c);
 
-                        c.setBlockBoxingState(BlockBoxingState.DENY);
+                        boolean pageClearedTable = needPageClear &&
+                                (child.getStyle().isTable() || child.getStyle().isInlineTable()) &&
+                                !tryToAvoidPageBreak && !keepWithInline;
+                        c.setBlockBoxingState(pageClearedTable ? enterState : BlockBoxingState.DENY);
                         // Our second attempt with page clear beforehand.
                         layoutBlockChild(
                                 c, block, child, true, childOffset, pageCount, savedChildLayoutState);
