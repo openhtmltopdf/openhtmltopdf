@@ -120,7 +120,14 @@ public class BlockBoxing {
                         c.restoreStateForRelayout(savedChildLayoutState);
                         child.resetForRelayout(c);
 
-                        c.setBlockBoxingState(BlockBoxingState.DENY);
+                        // A plain page clear (the child itself is not avoiding a break) only
+                        // moves the child: lay it out in the same state as the first try, so
+                        // page-break-inside: avoid inside it still works. DENY is kept for
+                        // retries of the child's own avoid, to bound nested relayouts.
+                        boolean plainPageClear = needPageClear && !tryToAvoidPageBreak && !keepWithInline;
+                        c.setBlockBoxingState(plainPageClear
+                                ? (rootPageBreakInsideAvoid ? BlockBoxingState.ALLOW : enterState)
+                                : BlockBoxingState.DENY);
                         // Our second attempt with page clear beforehand.
                         layoutBlockChild(
                                 c, block, child, true, childOffset, pageCount, savedChildLayoutState);
