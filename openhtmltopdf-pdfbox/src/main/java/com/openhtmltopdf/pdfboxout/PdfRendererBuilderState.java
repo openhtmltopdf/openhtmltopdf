@@ -30,6 +30,7 @@ public class PdfRendererBuilderState extends BaseRendererBuilder.BaseRendererBui
 	public boolean _pdfUaConform = false;
 	public boolean _useFontKerning = false;
 	public boolean _useStandard14Fonts = true;
+	public int _dotsPerPixel = PdfBoxRenderer.DEFAULT_DOTS_PER_PIXEL;
 	public byte[] _colorProfile;
 	public PageSupplier _pageSupplier;
 	public NamespaceHandler _namespaceHandler;
