@@ -5,11 +5,15 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.fail;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.List;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
@@ -23,7 +27,8 @@ import com.openhtmltopdf.testlistener.PrintingRunner;
  * Tests {@link PdfRendererBuilder#useDotsPerPixel(int)}: the size a CSS pixel is
  * laid out and drawn at. The default of 20 is 1px = 0.75pt, so a left margin of
  * 100px puts the text at 75pt and 20px text is 15pt; 16 is 1px = 0.6pt, so 60pt and
- * 12pt. Absolute units, such as the pt page size, must not change.
+ * 12pt. Absolute units, such as the pt page size or a PDF embedded with img,
+ * must not change.
  */
 @RunWith(PrintingRunner.class)
 public class DotsPerPixelTest {
@@ -101,14 +106,42 @@ public class DotsPerPixelTest {
         }
     }
 
+    @Test
+    public void testEmbeddedPdfKeepsItsPageSize() throws IOException {
+        File dir = Files.createTempDirectory("dots-per-pixel").toFile();
+        File embedded = new File(dir, "embedded.pdf");
+        try (PDDocument doc = new PDDocument()) {
+            doc.addPage(new PDPage(new PDRectangle(200, 100)));
+            doc.save(embedded);
+        }
+
+        try {
+            String body = "<div><img src=\"embedded.pdf\" style=\"vertical-align: top;\"/>Hello</div>";
+            String baseUri = dir.toURI().toString();
+
+            Result byDefault = render("@page { size: 400pt 300pt; margin: 0; }", body, baseUri, null);
+            assertEquals("text after a 200pt wide PDF", 200f, byDefault.textX, TOLERANCE);
+
+            Result sixteen = render("@page { size: 400pt 300pt; margin: 0; }", body, baseUri, 16);
+            assertEquals("text after a 200pt wide PDF", 200f, sixteen.textX, TOLERANCE);
+        } finally {
+            embedded.delete();
+            dir.delete();
+        }
+    }
+
     private static Result render(String pageStyle, Integer dotsPerPixel) throws IOException {
+        return render(pageStyle, "<p>Hello</p>", null, dotsPerPixel);
+    }
+
+    private static Result render(String pageStyle, String body, String baseUri, Integer dotsPerPixel) throws IOException {
         String html =
             "<html><head><style>" + pageStyle + BODY_STYLES + "</style></head>" +
-            "<body><p>Hello</p></body></html>";
+            "<body>" + body + "</body></html>";
 
         ByteArrayOutputStream os = new ByteArrayOutputStream();
         PdfRendererBuilder builder = new PdfRendererBuilder();
-        builder.withHtmlContent(html, null);
+        builder.withHtmlContent(html, baseUri);
         builder.toStream(os);
         builder.testMode(true);
         builder.useFont(() -> resource(TEST_FONT), "TestFont");
@@ -125,7 +158,7 @@ public class DotsPerPixelTest {
 
             PDFTextStripper stripper = new PDFTextStripper() {
                 @Override
-                protected void writeString(String string, java.util.List<TextPosition> positions) {
+                protected void writeString(String string, List<TextPosition> positions) {
                     if (result.fontSizePt == 0 && !positions.isEmpty()) {
                         result.textX = positions.get(0).getXDirAdj();
                         result.fontSizePt = positions.get(0).getFontSizeInPt();

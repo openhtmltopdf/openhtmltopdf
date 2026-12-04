@@ -269,8 +269,7 @@ public class PdfRendererBuilder extends BaseRendererBuilder<PdfRendererBuilder, 
      * <ul>
      * <li>20, the default: 1px = 0.75pt, the 96 pixels per inch of CSS and of
      * browsers;</li>
-     * <li>16: 1px = 0.6pt, which lays a document out as wkhtmltopdf does, so
-     * pages written for it look the same and wrap the same;</li>
+     * <li>16: 1px = 0.6pt, a smaller pixel, as some other HTML to PDF tools use;</li>
      * <li>a lower value draws everything given in <code>px</code> smaller, so more
      * pixels fit across a page.</li>
      * </ul>
@@ -278,9 +277,12 @@ public class PdfRendererBuilder extends BaseRendererBuilder<PdfRendererBuilder, 
      * Lengths in absolute units are not affected: a <code>pt</code>, <code>mm</code>,
      * <code>cm</code> or <code>in</code> <code>@page</code> size or margin keeps its
      * physical size, so the default A4 page is still A4. A page size or margin given
-     * in <code>px</code> does change.
+     * in <code>px</code> does change. A PDF embedded with <code>&lt;img&gt;</code>
+     * keeps the size of its page; raster images and SVG, sized in pixels, follow the
+     * setting.
      * <p>
-     * Must be at least 1.
+     * Must be at least 1. Being a whole number, it changes the pixel in steps of 5%
+     * of the default.
      * <p>
      * 20 by default, which leaves the output exactly as without this setting.
      *
