@@ -86,9 +86,11 @@ public class PdfBoxPDFReplacedElement implements PdfBoxReplacedElement, IPdfBoxE
             }
             
             PDPage page = srcDocument.getPage(pageNo);
-            float conversion = 96f / 72f;
-            float width = page.getMediaBox().getWidth() * shared.getDotsPerPixel() * conversion;
-            float height = page.getMediaBox().getHeight() * shared.getDotsPerPixel() * conversion;
+            // The page size is in points, an absolute unit: it keeps its physical size
+            // whatever size a CSS pixel is drawn at (PdfRendererBuilder#useDotsPerPixel).
+            float dotsPerPoint = shared.getDPI() / 72f;
+            float width = page.getMediaBox().getWidth() * dotsPerPoint;
+            float height = page.getMediaBox().getHeight() * dotsPerPoint;
             
             LayerUtility util = new LayerUtility(target);
             PDFormXObject formXObject = util.importPageAsForm(srcDocument, page);

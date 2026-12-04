@@ -96,7 +96,8 @@ import java.util.stream.IntStream;
 public class PdfBoxRenderer implements Closeable, PageSupplier {
     // See discussion of units at top of PdfBoxOutputDevice.
     private static final float DEFAULT_DOTS_PER_POINT = 20f * 4f / 3f;
-    private static final int DEFAULT_DOTS_PER_PIXEL = 20;
+    // Package private: also the default of PdfRendererBuilderState._dotsPerPixel.
+    static final int DEFAULT_DOTS_PER_PIXEL = 20;
     private static final int DEFAULT_PDF_POINTS_PER_INCH = 72;
 
     private final SharedContext _sharedContext;
@@ -222,7 +223,7 @@ public class PdfBoxRenderer implements Closeable, PageSupplier {
 
             _sharedContext.setTextRenderer(new PdfBoxTextRenderer());
             _sharedContext.setDPI(DEFAULT_PDF_POINTS_PER_INCH * _dotsPerPoint);
-            _sharedContext.setDotsPerPixel(DEFAULT_DOTS_PER_PIXEL);
+            _sharedContext.setDotsPerPixel(state._dotsPerPixel);
             _sharedContext.setPrint(true);
             _sharedContext.setInteractive(false);
 
