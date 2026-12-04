@@ -48,6 +48,7 @@ import com.openhtmltopdf.util.XRLog;
 // to the KHTML developers for making such an amazing piece of software!
 public class TableBox extends BlockBox {
     private final List<ColumnData> _columns = new ArrayList<>();
+    private BorderPropertySet _collapsedOuterBorder = BorderPropertySet.EMPTY_BORDER;
     private int[] _columnPos;
     private TableLayout _tableLayout;
 
@@ -229,6 +230,67 @@ public class TableBox extends BlockBox {
         for (TableSectionBox section : getTableSections()) {
             section.calcBorders(c);
         }
+        _collapsedOuterBorder = calcCollapsedOuterBorder();
+        // Dimensions calculated before were made without the table's border.
+        setDimensionsCalculated(false);
+    }
+
+    /**
+     * In the collapsing border model the table's border is half of the collapsed
+     * borders on its outer edges, as in Chrome (CSS Tables 3): a collapsed border is
+     * centred on the grid line, and the half outside the cells is inside the table,
+     * not in its margin. The halves are rounded as the cells paint them.
+     */
+    private BorderPropertySet calcCollapsedOuterBorder() {
+        List<TableSectionBox> sections = new ArrayList<>();
+        for (TableSectionBox section : getTableSections()) {
+            if (section.numRows() > 0) {
+                sections.add(section);
+            }
+        }
+
+        if (sections.isEmpty()) {
+            return BorderPropertySet.EMPTY_BORDER;
+        }
+
+        TableSectionBox firstSection = sections.get(0);
+        TableSectionBox lastSection = sections.get(sections.size() - 1);
+        int lastEffCol = numEffCols() - 1;
+        boolean rtl = isRtl();
+        int top = 0;
+        int right = 0;
+        int bottom = 0;
+        int left = 0;
+
+        for (TableSectionBox section : sections) {
+            for (Box rowBox : section.getChildren()) {
+                for (Iterator<TableCellBox> i = ((TableRowBox) rowBox).getChildIteratorOfType(TableCellBox.class); i.hasNext(); ) {
+                    TableCellBox cell = i.next();
+                    BorderPropertySet border = cell.getCollapsedPaintingBorder();
+                    if (border == null) {
+                        continue;
+                    }
+
+                    boolean start = cell.getCol() == 0;
+                    boolean end = colToEffCol(cell.getCol() + cell.getStyle().getColSpan() - 1) == lastEffCol;
+
+                    if (section == firstSection && cell.getRow() == 0) {
+                        top = Math.max(top, (int) border.top() / 2);
+                    }
+                    if (section == lastSection && cell.getRow() + cell.getStyle().getRowSpan() >= section.numRows()) {
+                        bottom = Math.max(bottom, ((int) border.bottom() + 1) / 2);
+                    }
+                    if (rtl ? end : start) {
+                        left = Math.max(left, (int) border.left() / 2);
+                    }
+                    if (rtl ? start : end) {
+                        right = Math.max(right, ((int) border.right() + 1) / 2);
+                    }
+                }
+            }
+        }
+
+        return new BorderPropertySet(false, top, right, bottom, left);
     }
 
     @Override
@@ -245,7 +307,6 @@ public class TableBox extends BlockBox {
         calcMinMaxWidth(c);
         calcDimensions(c);
         calcWidth();
-        calcPageClearance(c);
 
         // Recalc to pick up auto margins now that layout has been called on
         // containing block and the table has a content width
@@ -298,19 +359,18 @@ public class TableBox extends BlockBox {
             prevExtraTop = c.getExtraSpaceTop();
             prevExtraBottom = c.getExtraSpaceBottom();
 
-            // Collapsed borders are centred on the grid line, so half of the header's top
-            // border sticks out above it on a continuation page, as on the first, where
-            // calcPageClearance makes room for it, and half of the bottom border of the
-            // row ending a page sticks out below it. Issue #271.
+            // Collapsed borders are centred on the grid line. The table's border holds the
+            // half of the header's top border above the grid, on a continuation page as on
+            // the first, and half of the bottom border of the row ending a page sticks out
+            // below it: any row, not only the last one the table's border is made for.
+            // Issue #271.
             c.setExtraSpaceTop(c.getExtraSpaceTop() +
                     (int)getPadding(c).top() +
                     (int)getBorder(c).top() +
-                    getCollapsedTopSpill() +
                     getStyle().getBorderVSpacing(c));
             c.setExtraSpaceBottom(c.getExtraSpaceBottom() +
                     (int)getPadding(c).bottom() +
-                    (int)getBorder(c).bottom() +
-                    getCollapsedBottomSpill() +
+                    Math.max((int)getBorder(c).bottom(), getCollapsedBottomSpill()) +
                     getStyle().getBorderVSpacing(c));
         }
 
@@ -502,7 +562,10 @@ public class TableBox extends BlockBox {
 
     @Override
     public void paintBorder(RenderingContext c) {
-        if (_contentLimitContainer == null) {
+        if (getStyle().isCollapseBorders()) {
+            // The cells paint the collapsed borders, the table's among them.
+            return;
+        } else if (_contentLimitContainer == null) {
             super.paintBorder(c);
         } else if (getStyle().isVisible(c, this)) {
             c.getOutputDevice().paintBorder(c, getStyle(), getContentLimitedBorderEdge(c), getBorderSides());
@@ -635,54 +698,6 @@ public class TableBox extends BlockBox {
                 }
             }
         }
-    }
-
-    private void calcPageClearance(LayoutContext c) {
-        if (c.isPrint() && getStyle().isCollapseBorders()) {
-            PageBox page = c.getRootLayer().getFirstPage(c, this);
-            if (page != null) {
-                TableRowBox row = getFirstRow();
-                if (row != null) {
-                    int spill = getCollapsedTopSpill();
-
-                    int borderTop = getAbsY() + (int)getMargin(c).top() - spill;
-                    int delta = page.getTop() - borderTop;
-                    if (delta > 0) {
-                        setY(getY() + delta);
-                        setPageClearance(delta);
-                        calcCanvasLocation();
-                        c.translate(0, delta);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * How far the collapsed top border of the first row reaches above the table: a
-     * collapsed border is centred on the grid line, and the table itself has no border
-     * of its own to reserve that space.
-     */
-    private int getCollapsedTopSpill() {
-        if (!getStyle().isCollapseBorders()) {
-            return 0;
-        }
-
-        TableRowBox row = getFirstRow();
-        if (row == null) {
-            return 0;
-        }
-
-        int spill = 0;
-        for (Iterator<TableCellBox> i = row.getChildIteratorOfType(TableCellBox.class); i.hasNext(); ) {
-            TableCellBox cell = i.next();
-            BorderPropertySet collapsed = cell.getCollapsedPaintingBorder();
-            int tmp = (int)collapsed.top() / 2;
-            if (tmp > spill) {
-                spill = tmp;
-            }
-        }
-        return spill;
     }
 
     /**
@@ -833,7 +848,7 @@ public class TableBox extends BlockBox {
     @Override
     public BorderPropertySet getBorder(CssContext cssCtx) {
         if (getStyle().isCollapseBorders()) {
-            return BorderPropertySet.EMPTY_BORDER;
+            return _collapsedOuterBorder;
         } else {
             return super.getBorder(cssCtx);
         }
