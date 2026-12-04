@@ -2055,6 +2055,17 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Translucent backgrounds and borders are painted once: on positioned boxes
+     * and on the edges collapsed table cells share. A z-index: -1 child stays
+     * above the background of its stacking context.
+     * https://github.com/openhtmltopdf/openhtmltopdf/issues/315
+     */
+    @Test
+    public void testIssue315TranslucentDoublePaint() throws IOException {
+        assertTrue(vt.runTest("issue-315-translucent-double-paint", WITH_FONT_AND_SRGB));
+    }
+
+    /**
      * CSS target-counter calling attr on a non-href attribute.
      */
     @Test
