@@ -81,10 +81,11 @@ public class BorderPainter {
     }
 
     /**
-     * The shape {@link #paint} fills for one side of a solid border, or null
-     * if the side is absent, transparent or of another style.
+     * One side of a solid border as a plain rectangle over the full length of
+     * {@code bounds}, corners included, or null if the side is absent,
+     * transparent or of another style.
      */
-    public static Shape getSolidSideShape(Rectangle bounds, int side, BorderPropertySet border) {
+    public static Shape getSolidSideRect(Rectangle bounds, int side, BorderPropertySet border) {
         boolean absent;
         IdentValue style;
 
@@ -113,7 +114,7 @@ public class BorderPainter {
             return null;
         }
 
-        return generateSolidSideShape(bounds, side, border);
+        return generateSimpleBorderShape(bounds, side, border);
     }
 
     public static FSColor getSideColor(BorderPropertySet border, int side) {

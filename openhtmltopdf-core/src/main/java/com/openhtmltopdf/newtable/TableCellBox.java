@@ -427,14 +427,17 @@ public class TableCellBox extends BlockBox {
     }
 
     /**
-     * Paints collapsed border sides in the given order. Neighbouring cells both
-     * paint the border they share, and sides overlap where cells meet, so
-     * consecutive solid sides of one translucent colour are filled as one
-     * shape: the colour is applied once there, not twice. Opaque sides are
-     * painted one by one as before; painting them twice changes nothing.
+     * Paints collapsed border sides in the given order. A translucent border is
+     * painted as Chrome does: each edge once, though neighbouring cells both
+     * have it, and twice where a horizontal and a vertical edge cross. So
+     * consecutive solid sides of one translucent colour are filled as plain
+     * rectangles in two shapes, one for the horizontal and one for the
+     * vertical sides. Opaque sides are painted one by one as before; painting
+     * them twice changes nothing.
      */
     public static void paintCollapsedBorders(RenderingContext c, List<CollapsedBorderSide> borders) {
-        Path2D run = null;
+        Path2D horizontal = null;
+        Path2D vertical = null;
         FSColor runColor = null;
 
         for (CollapsedBorderSide border : borders) {
@@ -448,39 +451,47 @@ public class TableCellBox extends BlockBox {
             BorderPropertySet painting = cell.getCollapsedPaintingBorder();
             FSColor color = BorderPainter.getSideColor(painting, side);
             Shape shape = isTranslucent(color) ?
-                    BorderPainter.getSolidSideShape(cell.getCollapsedBorderBounds(c), side, painting) : null;
+                    BorderPainter.getSolidSideRect(cell.getCollapsedBorderBounds(c), side, painting) : null;
+
+            if (shape == null || (horizontal != null && !color.equals(runColor))) {
+                fillCollapsedBorders(c, horizontal, vertical, runColor);
+                horizontal = null;
+                vertical = null;
+            }
 
             if (shape == null) {
-                fillCollapsedBorders(c, run, runColor);
-                run = null;
                 cell.paintCollapsedBorder(c, side);
                 continue;
             }
 
-            if (run != null && !color.equals(runColor)) {
-                fillCollapsedBorders(c, run, runColor);
-                run = null;
-            }
-
-            if (run == null) {
-                run = new Path2D.Float(Path2D.WIND_NON_ZERO);
+            if (horizontal == null) {
+                horizontal = new Path2D.Float(Path2D.WIND_NON_ZERO);
+                vertical = new Path2D.Float(Path2D.WIND_NON_ZERO);
                 runColor = color;
             }
 
-            run.append(shape, false);
+            boolean isHorizontal = side == BorderPainter.TOP || side == BorderPainter.BOTTOM;
+            (isHorizontal ? horizontal : vertical).append(shape, false);
         }
 
-        fillCollapsedBorders(c, run, runColor);
+        fillCollapsedBorders(c, horizontal, vertical, runColor);
     }
 
     private static boolean isTranslucent(FSColor color) {
         return color instanceof FSRGBColor && ((FSRGBColor) color).getAlpha() < 1f;
     }
 
-    private static void fillCollapsedBorders(RenderingContext c, Path2D run, FSColor color) {
-        if (run != null) {
-            c.getOutputDevice().setColor(color);
-            c.getOutputDevice().fill(run);
+    private static void fillCollapsedBorders(RenderingContext c, Path2D horizontal, Path2D vertical, FSColor color) {
+        if (horizontal == null) {
+            return;
+        }
+
+        c.getOutputDevice().setColor(color);
+
+        for (Path2D sides : new Path2D[] { horizontal, vertical }) {
+            if (sides.getCurrentPoint() != null) {
+                c.getOutputDevice().fill(sides);
+            }
         }
     }
 
