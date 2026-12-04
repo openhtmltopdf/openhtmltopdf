@@ -1,0 +1,58 @@
+<html>
+<head>
+<style>
+/* UNCOMMENT BELOW TO VIEW IN BROWSER FOR COMPARISON */
+/*
+@font-face {
+  src: url(fonts/Karla-Bold.ttf);
+  font-family: 'TestFont';
+}
+*/
+@page { size: 400px 460px; margin: 10px; }
+body { font-family: 'TestFont'; font-size: 11px; margin: 0; }
+p { margin: 0 0 4px 0; }
+.row { height: 44px; margin-bottom: 10px; }
+.box {
+  float: left;
+  width: 100px;
+  height: 30px;
+  margin-right: 10px;
+  border: 6px solid rgba(185, 74, 72, 0.4);
+  background-color: rgba(185, 74, 72, 0.2);
+}
+.rel { position: relative; }
+.abs-holder { float: left; position: relative; width: 112px; height: 42px; }
+.abs { position: absolute; left: 0; top: 0; float: none; }
+.context { position: relative; z-index: 0; width: 360px; height: 40px; background-color: #fe6; }
+.behind { position: absolute; z-index: -1; left: 20px; top: 8px; width: 140px; height: 24px; background-color: #36c; }
+table { border-collapse: collapse; }
+td { width: 60px; height: 30px; padding: 0; border: 8px solid rgba(0, 0, 255, 0.4); background-color: rgba(0, 160, 0, 0.15); }
+</style>
+</head>
+<body>
+<!-- All three boxes must look the same: static, position: relative
+     and position: absolute (backgrounds and borders painted once). -->
+<p>static, relative, absolute</p>
+<div class="row">
+  <div class="box"></div>
+  <div class="box rel"></div>
+  <div class="abs-holder"><div class="box abs"></div></div>
+</div>
+
+<!-- The blue z-index: -1 child is painted above the background of its
+     stacking context, not covered by a second paint of it. -->
+<p>z-index: -1 child of a stacking context</p>
+<div class="row">
+  <div class="context"><div class="behind"></div></div>
+</div>
+
+<!-- Collapsed borders: shared edges and corners where cells meet are
+     painted once, so the translucent border has one color everywhere. -->
+<p>border-collapse: collapse</p>
+<table>
+  <tr><td></td><td rowspan="2"></td><td></td></tr>
+  <tr><td></td><td></td></tr>
+  <tr><td colspan="2"></td><td></td></tr>
+</table>
+</body>
+</html>

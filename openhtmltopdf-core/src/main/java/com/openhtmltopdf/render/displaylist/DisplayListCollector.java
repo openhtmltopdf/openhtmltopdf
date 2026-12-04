@@ -178,7 +178,7 @@ public class DisplayListCollector {
 			collector.collectFloats(c, layer);
 			collector.collect(c, layer);
 
-			collectLayerBackgroundAndBorder(c, layer, dlPages, layerPageStart, layerPageEnd);
+			collectLayerBackgroundAndBorder(c, layer, collector, dlPages, layerPageStart, layerPageEnd);
 
 			if (layer.isRootLayer() || layer.isStackingContext()) {
 				collectLayers(c, layer.getSortedLayers(Layer.NEGATIVE), dlPages, flags);
@@ -336,11 +336,26 @@ public class DisplayListCollector {
 		}
 	}
 
-	private void collectLayerBackgroundAndBorder(RenderingContext c, Layer layer,
+	/**
+	 * The layer master is painted here only, not with the blocks of its layer
+	 * (it is among them for clipping and table purposes), so translucent
+	 * backgrounds and borders are not painted twice. It goes to the shadow pages
+	 * the layer's boxes reach, as its block would have.
+	 */
+	private void collectLayerBackgroundAndBorder(RenderingContext c, Layer layer, PagedBoxCollector collector,
 			DisplayListContainer dlPages, int pgStart, int pgEnd) {
 
 		DisplayListOperation dlo = new PaintLayerBackgroundAndBorder(layer.getMaster());
-		addItem(dlo, pgStart, pgEnd, dlPages);
+
+		for (int pageNumber = pgStart; pageNumber <= pgEnd; pageNumber++) {
+			DisplayListPageContainer dlPage = dlPages.getPageInstructions(pageNumber);
+			dlPage.addOp(dlo);
+
+			int shadowCount = collector.getPageResult(pageNumber).shadowPages().size();
+			for (int shadow = 0; shadow < shadowCount; shadow++) {
+				dlPage.getShadowPage(shadow).addOp(dlo);
+			}
+		}
 	}
 
 	private void collectReplacedElementLayer(RenderingContext c, Layer layer,

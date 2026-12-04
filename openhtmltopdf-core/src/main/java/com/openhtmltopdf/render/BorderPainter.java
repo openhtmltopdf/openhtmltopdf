@@ -74,6 +74,63 @@ public class BorderPainter {
         }
     }
 
+    private static Shape generateSolidSideShape(Rectangle bounds, int side, BorderPropertySet border) {
+        return border.isBevelAllowed() || border.hasBorderRadius() ?
+                generateBorderShape(bounds, side, border, true, 0, 1) :
+                generateSimpleBorderShape(bounds, side, border);
+    }
+
+    /**
+     * The shape {@link #paint} fills for one side of a solid border, or null
+     * if the side is absent, transparent or of another style.
+     */
+    public static Shape getSolidSideShape(Rectangle bounds, int side, BorderPropertySet border) {
+        boolean absent;
+        IdentValue style;
+
+        switch (side) {
+        case TOP:
+            absent = border.noTop();
+            style = border.topStyle();
+            break;
+        case RIGHT:
+            absent = border.noRight();
+            style = border.rightStyle();
+            break;
+        case BOTTOM:
+            absent = border.noBottom();
+            style = border.bottomStyle();
+            break;
+        case LEFT:
+            absent = border.noLeft();
+            style = border.leftStyle();
+            break;
+        default:
+            return null;
+        }
+
+        if (absent || style != IdentValue.SOLID || getSideColor(border, side) == FSRGBColor.TRANSPARENT) {
+            return null;
+        }
+
+        return generateSolidSideShape(bounds, side, border);
+    }
+
+    public static FSColor getSideColor(BorderPropertySet border, int side) {
+        switch (side) {
+        case TOP:
+            return border.topColor();
+        case RIGHT:
+            return border.rightColor();
+        case BOTTOM:
+            return border.bottomColor();
+        case LEFT:
+            return border.leftColor();
+        default:
+            return null;
+        }
+    }
+
     /**
      * Generates a full round rectangle that is made of bounds and border
      * @param bounds Dimmensions of the rect
@@ -403,9 +460,7 @@ public class BorderPainter {
                 return;
             }
 
-            Shape s = border.isBevelAllowed() || border.hasBorderRadius() ?
-                    generateBorderShape(bounds, currentSide, border, true, 0, 1) :
-                    generateSimpleBorderShape(bounds, currentSide, border);
+            Shape s = generateSolidSideShape(bounds, currentSide, border);
 
             outputDevice.setStroke(new BasicStroke(1f));
             outputDevice.setColor(bColor);
