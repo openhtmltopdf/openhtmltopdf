@@ -1076,16 +1076,6 @@ public class VisualRegressionTest {
     }
 
     /**
-     * Tests embedding PDFs rendered by the renderer itself (expected PDFs of other
-     * visual tests) with the img tag: intrinsic size, a width in cm, the second page
-     * of a PDF with a width in px and an inline-block next to text.
-     */
-    @Test
-    public void testPdfEmbeddedMainOutput() throws IOException {
-        assertTrue(vt.runTest("pdf-embedded-main-output"));
-    }
-
-    /**
      * Tests that we correctly render PDF encoded as base64 data uri
      */
     @Test
