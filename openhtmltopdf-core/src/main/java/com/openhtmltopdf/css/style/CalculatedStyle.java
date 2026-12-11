@@ -1483,6 +1483,16 @@ public class CalculatedStyle {
     }
 
     /**
+     * If this flag is set to AVOID, it will ALWAYS keep
+     * the page break of block with "break-inside:avoid"
+     * when the block do not fit in the current page
+     * (Even if the block does not fit in the new page)
+     */
+    public boolean isStayIfNotFits() {
+        return !isIdent(CSSName.FS_STAY_IF_NOT_FITS, IdentValue.AVOID);
+    }
+
+    /**
      * This method derives a style for an anonymous child box with an overriden
      * value for the display property.
      * <br><br>
