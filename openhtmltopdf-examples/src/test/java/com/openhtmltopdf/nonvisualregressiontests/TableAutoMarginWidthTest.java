@@ -10,8 +10,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import com.openhtmltopdf.css.style.CssContext;
-import com.openhtmltopdf.newtable.TableBox;
-import com.openhtmltopdf.newtable.TableCellBox;
 import com.openhtmltopdf.pdfboxout.PdfBoxRenderer;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.render.BlockBox;
@@ -21,7 +19,9 @@ import com.openhtmltopdf.visualtest.TestSupport;
 /**
  * A table with a fixed width and auto horizontal margins keeps its width and is
  * centred, in both border models. With collapsed borders the width counts the
- * table's border, half of the outer collapsed borders (#316).
+ * table's border, half of the outer collapsed borders (#316). With
+ * box-sizing: border-box the auto margins leave room for the border-box width,
+ * also for an ordinary block.
  */
 public class TableAutoMarginWidthTest {
 
@@ -34,40 +34,50 @@ public class TableAutoMarginWidthTest {
     private static final int PAGE_WIDTH = 600;
     private static final int TABLE_WIDTH = 400;
 
-    private static String html(String tableCss) {
+    private static final String TABLE =
+        "<table id=\"t\"><tr><td id=\"a\">A</td><td id=\"b\">B</td></tr></table>";
+
+    private static String html(String tableCss, String extraCss, String body) {
         return "<html><head><style>\n" +
             "@page { size: " + PAGE_WIDTH + "px 400px; margin: 0; }\n" +
             "body { margin: 0; font-family: sans-serif; font-size: 10px; }\n" +
             "table { width: " + TABLE_WIDTH + "px; " + tableCss + " }\n" +
             "td { border: 2px solid black; padding: 0; }\n" +
+            extraCss + "\n" +
             "</style></head>\n" +
-            "<body><table id=\"t\"><tr><td id=\"a\">A</td><td id=\"b\">B</td></tr></table></body></html>";
+            "<body>" + body + "</body></html>";
     }
 
     private static final class Result {
-        TableBox table;
-        TableCellBox a;
-        TableCellBox b;
+        Box box;
+        Box a;
+        Box b;
         CssContext ctx;
         int dotsPerPixel;
+
+        int x() {
+            return box.getAbsX() + (int) box.getMargin(ctx).left();
+        }
     }
 
     private static Result layout(String tableCss) throws IOException {
+        return layout(tableCss, "", TABLE);
+    }
+
+    private static Result layout(String tableCss, String extraCss, String body) throws IOException {
         PdfRendererBuilder builder = new PdfRendererBuilder();
-        builder.withHtmlContent(html(tableCss), null);
+        builder.withHtmlContent(html(tableCss, extraCss, body), null);
         builder.toStream(new ByteArrayOutputStream());
         try (PdfBoxRenderer renderer = builder.buildPdfRenderer()) {
             renderer.layout();
             BlockBox root = renderer.getRootBox();
             Result r = new Result();
-            r.table = (TableBox) findById(root, "t");
-            r.a = (TableCellBox) findById(root, "a");
-            r.b = (TableCellBox) findById(root, "b");
+            r.box = findById(root, "t");
+            r.a = findById(root, "a");
+            r.b = findById(root, "b");
             r.ctx = renderer.getSharedContext().newLayoutContextInstance();
             r.dotsPerPixel = renderer.getSharedContext().getDotsPerPixel();
-            assertNotNull(r.table);
-            assertNotNull(r.a);
-            assertNotNull(r.b);
+            assertNotNull(r.box);
             return r;
         }
     }
@@ -86,16 +96,22 @@ public class TableAutoMarginWidthTest {
     }
 
     private static void assertCentred(String tableCss) throws IOException {
-        Result r = layout(tableCss);
+        assertCentred(tableCss, "", TABLE);
+    }
+
+    private static void assertCentred(String tableCss, String extraCss, String body) throws IOException {
+        Result r = layout(tableCss, extraCss, body);
         int dpp = r.dotsPerPixel;
         int pageWidth = PAGE_WIDTH * dpp;
-        int tableWidth = TABLE_WIDTH * dpp;
+        int width = TABLE_WIDTH * dpp;
 
-        assertEquals("table border box width", tableWidth, r.table.getBorderBoxWidth(r.ctx));
-        assertEquals("table left margin", (pageWidth - tableWidth) / 2, (int) r.table.getMargin(r.ctx).left());
-        assertEquals("table x", (pageWidth - tableWidth) / 2, r.table.getAbsX() + (int) r.table.getMargin(r.ctx).left());
-        // Two equal columns sharing the width.
-        assertEquals("cell widths", r.a.getWidth(), r.b.getWidth(), dpp);
+        assertEquals("border box width", width, r.box.getBorderBoxWidth(r.ctx));
+        assertEquals("left margin", (pageWidth - width) / 2, (int) r.box.getMargin(r.ctx).left());
+        assertEquals("x", (pageWidth - width) / 2, r.x());
+        if (r.a != null) {
+            // Two equal columns sharing the width.
+            assertEquals("cell widths", r.a.getWidth(), r.b.getWidth(), dpp);
+        }
     }
 
     @Test
@@ -110,13 +126,54 @@ public class TableAutoMarginWidthTest {
 
     @Test
     public void testCollapsedBordersAutoMarginsFixedCellWidths() throws IOException {
-        assertCentred("margin-left: auto; margin-right: auto; border-collapse: collapse; } td { width: 200px;");
+        assertCentred("margin-left: auto; margin-right: auto; border-collapse: collapse;",
+            "td { width: 200px; }", TABLE);
+    }
+
+    @Test
+    public void testCollapsedBordersAutoMarginsRtl() throws IOException {
+        assertCentred("margin-left: auto; margin-right: auto; border-collapse: collapse; direction: rtl;");
     }
 
     @Test
     public void testCollapsedBordersNoAutoMargins() throws IOException {
         Result r = layout("margin-left: 0; border-collapse: collapse;");
-        assertEquals("table border box width", TABLE_WIDTH * r.dotsPerPixel, r.table.getBorderBoxWidth(r.ctx));
+        assertEquals("table border box width", TABLE_WIDTH * r.dotsPerPixel, r.box.getBorderBoxWidth(r.ctx));
         assertEquals("cell widths", r.a.getWidth(), r.b.getWidth(), r.dotsPerPixel);
+    }
+
+    /**
+     * One auto margin next to a fixed one: the table is as wide and placed as in the
+     * separated border model, which #316 did not change.
+     */
+    @Test
+    public void testCollapsedBordersOneAutoMargin() throws IOException {
+        for (String margins : new String[] {
+                "margin-left: 50px; margin-right: auto;",
+                "margin-left: auto; margin-right: 50px;" }) {
+            Result separate = layout(margins + " border-collapse: separate; border-spacing: 0;");
+            Result collapse = layout(margins + " border-collapse: collapse;");
+
+            assertEquals(margins + " width as separated",
+                separate.box.getBorderBoxWidth(separate.ctx), collapse.box.getBorderBoxWidth(collapse.ctx));
+            assertEquals(margins + " x", separate.x(), collapse.x());
+        }
+    }
+
+    @Test
+    public void testBorderBoxCollapsedBordersAutoMargins() throws IOException {
+        assertCentred("margin: 0 auto; border-collapse: collapse; box-sizing: border-box; border: 6px solid red;");
+    }
+
+    @Test
+    public void testBorderBoxSeparatedBordersAutoMargins() throws IOException {
+        assertCentred("margin: 0 auto; border-collapse: separate; border-spacing: 0;"
+            + " box-sizing: border-box; border: 6px solid red; padding: 4px;");
+    }
+
+    @Test
+    public void testBorderBoxBlockAutoMargins() throws IOException {
+        assertCentred("", "div { width: " + TABLE_WIDTH + "px; height: 10px; margin: 0 auto;"
+            + " box-sizing: border-box; border: 6px solid red; padding: 0 10px; }", "<div id=\"t\"></div>");
     }
 }
