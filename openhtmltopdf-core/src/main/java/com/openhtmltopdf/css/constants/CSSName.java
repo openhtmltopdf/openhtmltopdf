@@ -305,6 +305,21 @@ public final class CSSName implements Comparable<CSSName> {
             );
 
     /**
+     * If this flag is set to AVOID, it will ALWAYS keep
+     * the page break of block with "break-inside:avoid"
+     * when the block do not fit in the current page
+     * (Even if the block does not fit in the new page)
+     */
+    public final static CSSName FS_STAY_IF_NOT_FITS =
+            addProperty(
+                    "-fs-stay-if-not-fits",
+                    PRIMITIVE,
+                    "auto",
+                    INHERITS,
+                    new PrimitivePropertyBuilders.FSStayIfNotFits()
+            );
+
+    /**
      * Unique CSSName instance for CSS2 property.
      */
     public final static CSSName FS_PAGE_WIDTH =

@@ -165,8 +165,62 @@ public class FootnoteManager {
             int newDesiredHeight = area.footnoteArea.getBorderBoxHeight(c);
 
             reserveSubsequentPagesForFootnoteArea(c, area, newDesiredHeight, minFootnoteTop, oldPagesCount);
+
+            int areaTop = area.footnoteArea.getAbsY();
+            int deepestBottom = deepestBottomOnFirstPage(c, area.footnoteArea, firstPage);
+            int actualFirstPageHeight = Math.max(0, Math.min(deepestBottom - areaTop, firstPageHeight));
+
+            // After splitting across pages,a gap may remain
+            // at the bottom of the first page footnote.
+            // Shift the content down to keep it bottom-aligned.
+            if (actualFirstPageHeight < firstPageHeight) {
+                shiftFullyOnFirstPage(c, area.footnoteArea, firstPage,
+                        firstPageHeight - actualFirstPageHeight);
+                firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
+                area.footnoteArea.calcChildLocations();
+            }
         } else {
             area.footnoteArea.calcChildLocations();
+        }
+    }
+
+    /**
+     * The lowest bottom (absolute Y) of any element on the first
+     * page, or 0 if none does.
+     */
+    private static int deepestBottomOnFirstPage(LayoutContext c, Box box, PageBox firstPage) {
+        int top = box.getAbsY();
+        if (top >= firstPage.getBottom()) {
+            return 0;
+        }
+        int bottom = top + box.getBorderBoxHeight(c);
+        if (bottom <= firstPage.getBottom() || box.getChildCount() == 0 ) {
+            return bottom;
+        }
+
+        int deepestChildBottom = 0;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            deepestChildBottom = Math.max(deepestChildBottom,
+                    deepestBottomOnFirstPage(c, box.getChild(i), firstPage));
+        }
+        return deepestChildBottom;
+    }
+
+    /**
+     * Shifts boxes on the first page down by {@code delta}
+     */
+    private static void shiftFullyOnFirstPage(
+            LayoutContext c, Box box, PageBox firstPage, int delta) {
+        int top = box.getAbsY();
+        if (top >= firstPage.getBottom()) {
+            return;
+        }
+        if (top + box.getBorderBoxHeight(c) <= firstPage.getBottom()) {
+            box.setY(box.getY() + delta);
+            return;
+        }
+        for (int i = 0; i < box.getChildCount(); i++) {
+            shiftFullyOnFirstPage(c, box.getChild(i), firstPage, delta);
         }
     }
 
