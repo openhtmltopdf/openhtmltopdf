@@ -802,8 +802,17 @@ public class TableBox extends BlockBox {
                 }
             }
 
+            // Auto margins count as 0 here: once calcDimensions has resolved them, the
+            // working margin holds the space left beside the table, and taking it off
+            // again would shrink the table each time its dimensions are recalculated
+            // (calcBorders does, now that the collapsed outer border is known).
             RectPropertySet margin = getMargin(c);
-            result -= (int) margin.left() + (int) margin.right();
+            if (!getStyle().isAutoLeftMargin()) {
+                result -= (int) margin.left();
+            }
+            if (!getStyle().isAutoRightMargin()) {
+                result -= (int) margin.right();
+            }
 
             return result >= 0 ? result : -1;
         }
