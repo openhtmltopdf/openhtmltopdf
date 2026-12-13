@@ -62,11 +62,31 @@
 	    <groupId>org.apache.xmlgraphics</groupId>
 	    <artifactId>batik-transcoder</artifactId>
 	    <version>${open.batik.version}</version>
+        <exclusions>
+          <!-- Batik declares xml-apis 1.4.01 (JAXP/DOM/SAX). The JDK has shipped these APIs
+               since Java 5 (java.xml module on 9+); the old jar only gets in the way, e.g. it
+               lacks XMLConstants.ACCESS_EXTERNAL_* and splits packages on the module path.
+               xml-apis-ext (SVG/SMIL DOM interfaces) is kept: Batik needs it. -->
+          <exclusion>
+            <groupId>xml-apis</groupId>
+            <artifactId>xml-apis</artifactId>
+          </exclusion>
+        </exclusions>
     </dependency>
     <dependency>
         <groupId>org.apache.xmlgraphics</groupId>
         <artifactId>batik-codec</artifactId>
         <version>${open.batik.version}</version>
+        <exclusions>
+          <!-- Batik declares xml-apis 1.4.01 (JAXP/DOM/SAX). The JDK has shipped these APIs
+               since Java 5 (java.xml module on 9+); the old jar only gets in the way, e.g. it
+               lacks XMLConstants.ACCESS_EXTERNAL_* and splits packages on the module path.
+               xml-apis-ext (SVG/SMIL DOM interfaces) is kept: Batik needs it. -->
+          <exclusion>
+            <groupId>xml-apis</groupId>
+            <artifactId>xml-apis</artifactId>
+          </exclusion>
+        </exclusions>
     </dependency>
     <dependency>
         <groupId>org.apache.xmlgraphics</groupId>
