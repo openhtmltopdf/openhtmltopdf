@@ -1045,6 +1045,11 @@ public class BlockBox extends Box {
             // are resolved against that rather than the specified width.
             createReplaced(c);
             int autoMarginWidth = isReplaced() ? getContentWidth() : cssWidth;
+            // resolveAutoMargins adds border and padding to the content width it is
+            // given; with box-sizing: border-box the specified width already holds them.
+            if (!isReplaced() && cssWidth != -1 && style.isBorderBox()) {
+                autoMarginWidth = Math.max(0, (int) (cssWidth - border.width() - padding.width()));
+            }
 
             if (autoMarginWidth != -1 && !isAnonymous() &&
                     (getStyle().isIdent(CSSName.MARGIN_LEFT, IdentValue.AUTO) ||
