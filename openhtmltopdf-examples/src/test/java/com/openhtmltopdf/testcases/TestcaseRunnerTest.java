@@ -220,7 +220,7 @@ public class TestcaseRunnerTest {
     public void testLatexSample() throws IOException {
         String test = "latex-sample";
         runTestCase(test);
-        confirmPages(test, 3);
+       confirmPages(test, 4);
     }
 
     @Test

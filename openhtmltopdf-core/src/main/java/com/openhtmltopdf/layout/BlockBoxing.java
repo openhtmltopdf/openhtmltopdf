@@ -136,7 +136,7 @@ public class BlockBoxing {
                         pageBreakAfterRetry = child.crossesPageBreak(c);
 
                         if (tryToAvoidPageBreak && pageBreakAfterRetry && ! keepWithInline
-                                && child.getStyle().isStayIfNotFits()) {
+                                && ! isNormalFlowBlock(child.getStyle())) {
                             c.restoreStateForRelayout(savedChildLayoutState);
                             child.resetForRelayout(c);
 
@@ -354,7 +354,7 @@ public class BlockBoxing {
                             c, block, child, true, childOffset, pageCount, restoredChildLayoutState);
 
                     if (tryToAvoidPageBreak && child.crossesPageBreak(c) && ! keepWithInline
-                            && child.getStyle().isStayIfNotFits()) {
+                            && ! isNormalFlowBlock(child.getStyle())) {
                         c.restoreStateForRelayout(restoredChildLayoutState);
                         child.resetForRelayout(c);
 

@@ -1041,17 +1041,6 @@ public class PrimitivePropertyBuilders {
         }
     }
 
-    public static class FSStayIfNotFits extends SingleIdent {
-        // auto (= true, default) | avoid (= false)
-        private static final BitSet ALLOWED = setFor(
-                new IdentValue[] { IdentValue.AUTO, IdentValue.AVOID });
-
-        @Override
-        protected BitSet getAllowed() {
-            return ALLOWED;
-        }
-    }
-
     public static class FSNamedDestination extends SingleIdent {
         // none | create
         private static final BitSet ALLOWED = setFor(
