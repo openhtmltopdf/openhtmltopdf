@@ -170,27 +170,25 @@ public class FootnoteManager {
             int deepestBottom = deepestBottomOnFirstPage(c, area.footnoteArea, firstPage);
             int actualFirstPageHeight = Math.max(0, Math.min(deepestBottom - areaTop, firstPageHeight));
 
-            // After splitting across pages,a gap may remain
-            // at the bottom of the first page footnote.
-            // Because of that, we repeat the same process of
-            // creating the area from the start, but now
-            // using our new PageHeight value.
-            if (actualFirstPageHeight < firstPageHeight) {
-                if (actualFirstPageHeight > 0) {
-                    firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
-                    area.footnoteArea.setAbsY(firstPage.getBottom() - actualFirstPageHeight);
-                    area.footnoteArea.reset(c);
-                    area.footnoteArea.layout(c);
-                    area.footnoteArea.calcChildLocations();
-                    clearFootnoteAreaPages(area);
-                    firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
-                    _footnoteAreas.put(firstPage, area);
-                    int finalDesiredHeight = area.footnoteArea.getBorderBoxHeight(c);
-                    reserveSubsequentPagesForFootnoteArea(c, area, finalDesiredHeight,
-                            area.footnoteArea.getAbsY(), 1);
-                } else {
-                    firstPage.setFootnoteAreaHeight(0);
-                }
+            // After splitting across pages, a gap may remain at the bottom of
+            // the first page part, for example when a block with
+            // break-inside: avoid moved to the next page. Lay the area out
+            // again, starting lower so that the first page part ends at the
+            // page bottom. When nothing of the area is left on the first page,
+            // keep the reserved space: with no height there, the area's own
+            // border and background would be painted over by the content.
+            if (actualFirstPageHeight > 0 && actualFirstPageHeight < firstPageHeight) {
+                firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
+                area.footnoteArea.setAbsY(firstPage.getBottom() - actualFirstPageHeight);
+                area.footnoteArea.reset(c);
+                area.footnoteArea.layout(c);
+                area.footnoteArea.calcChildLocations();
+                clearFootnoteAreaPages(area);
+                firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
+                _footnoteAreas.put(firstPage, area);
+                int finalDesiredHeight = area.footnoteArea.getBorderBoxHeight(c);
+                reserveSubsequentPagesForFootnoteArea(c, area, finalDesiredHeight,
+                        area.footnoteArea.getAbsY(), 1);
             }
         } else {
             area.footnoteArea.calcChildLocations();
@@ -207,7 +205,7 @@ public class FootnoteManager {
             return 0;
         }
         int bottom = top + box.getBorderBoxHeight(c);
-        if (bottom <= firstPage.getBottom() || box.getChildCount() == 0 ) {
+        if (bottom <= firstPage.getBottom() || box.getChildCount() == 0) {
             return bottom;
         }
 

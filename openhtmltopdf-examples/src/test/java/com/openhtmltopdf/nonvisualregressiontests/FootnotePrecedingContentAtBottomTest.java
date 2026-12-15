@@ -40,6 +40,34 @@ public class FootnotePrecedingContentAtBottomTest {
         assertPrecedingContentAtBottom(mediumBlock(), "START_MED");
     }
 
+    /**
+     * When nothing of the footnote area is left on the first page, its space
+     * stays reserved there: the body must not run into the area's border.
+     */
+    @Test
+    public void testBodyKeepsClearOfAreaWhenAllFootnoteContentJumps() throws IOException {
+        StringBuilder body = new StringBuilder();
+        for (int i = 1; i <= 15; i++) {
+            body.append("<p>BODY").append(i).append("</p>");
+        }
+        String html = "<html><head><style>\n"
+                + "@page { size: 250px 300px; margin: 10px; }\n"
+                + "@page { @footnote { float: bottom; max-height: 30%; border-top: 2px solid red; } }\n"
+                + "body { margin: 0; font-size: 14px; line-height: 16px; }\n"
+                + ".footnote { float: footnote; }\n"
+                + ".obs { break-inside: avoid; }\n"
+                + "p { margin: 0; }\n</style></head><body>\n"
+                + "<div>Text.<span class='footnote'><div class='obs'>" + mediumBlock() + "</div></span></div>"
+                + body + "</body></html>";
+
+        try (PDDocument document = render(html)) {
+            // The page 1 area starts at 300 - 10 - 30% of 280 = 206px; 12 lines of
+            // 16px end at 192px. Without the reserve 17 lines (up to BODY15) fit.
+            assertEquals(1, pageOf(document, "BODY11"));
+            assertTrue(pageOf(document, "BODY12") > 1);
+        }
+    }
+
     private static void assertPrecedingContentAtBottom(String obsBody, String startMarker) throws IOException {
         String html = "<html><head><style>\n"
                 + "@page { size: 250px 300px; margin: 10px; }\n"
@@ -115,7 +143,7 @@ public class FootnotePrecedingContentAtBottomTest {
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setStartPage(page);
             stripper.setEndPage(page);
-            if (stripper.getText(document).contains(marker)) {
+            if (stripper.getText(document).matches("(?s).*\\b" + marker + "\\b.*")) {
                 return page;
             }
         }
