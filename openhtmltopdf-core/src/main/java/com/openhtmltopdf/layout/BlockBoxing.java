@@ -139,10 +139,14 @@ public class BlockBoxing {
                             c.restoreStateForRelayout(savedChildLayoutState);
                             child.resetForRelayout(c);
 
+                            // Our second attempt failed: the child does not fit on a page.
+                            // Lay it out again with page-break-inside: avoid allowed inside it.
+                            // Like Chrome, a block that avoids breaks starts on a new page
+                            // even when it does not fit there either.
                             c.setBlockBoxingState(BlockBoxingState.ALLOW);
-                            // Our second attempt failed, so reset with no page break beforehand.
                             layoutBlockChild(
-                                    c, block, child, false, childOffset, pageCount, savedChildLayoutState);
+                                    c, block, child, isMovedToNextPageWhenTooTall(block, child),
+                                    childOffset, pageCount, savedChildLayoutState);
                         }
 
                         if (pageBreakAfterRetry) {
@@ -414,6 +418,17 @@ public class BlockBoxing {
      * tables and their parts, floats, positioned boxes and inline-blocks paginate
      * by their own rules.
      */
+    /**
+     * Whether a child that avoids page breaks inside but is taller than a page
+     * starts on a new page (as in Chrome) rather than where it would have started.
+     * Only for the outermost block of an avoid subtree: break-inside inherits here,
+     * unlike in CSS, so a descendant of an avoid block (danfickle#551) is not moved.
+     */
+    private static boolean isMovedToNextPageWhenTooTall(BlockBox parent, BlockBox child) {
+        return isNormalFlowBlock(child.getStyle()) &&
+               !parent.getStyle().isAvoidPageBreakInside();
+    }
+
     private static boolean isNormalFlowBlock(CalculatedStyle style) {
         return !(style.isTable() || style.isInlineTable() || style.isTableCell() ||
                  style.isTableRow() || style.isTableSection() || style.isTableCaption() ||

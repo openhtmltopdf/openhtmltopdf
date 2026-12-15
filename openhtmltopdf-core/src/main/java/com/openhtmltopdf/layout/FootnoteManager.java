@@ -165,9 +165,56 @@ public class FootnoteManager {
             int newDesiredHeight = area.footnoteArea.getBorderBoxHeight(c);
 
             reserveSubsequentPagesForFootnoteArea(c, area, newDesiredHeight, minFootnoteTop, oldPagesCount);
+
+            int areaTop = area.footnoteArea.getAbsY();
+            int deepestBottom = deepestBottomOnFirstPage(c, area.footnoteArea, firstPage);
+            int actualFirstPageHeight = Math.max(0, Math.min(deepestBottom - areaTop, firstPageHeight));
+
+            // After splitting across pages, a gap may remain at the bottom of
+            // the first page part, for example when a block with
+            // break-inside: avoid moved to the next page. Lay the area out
+            // again, starting lower so that the first page part ends at the
+            // page bottom. When nothing of the area is left on the first page,
+            // keep the reserved space: with no height there, the area's own
+            // border and background would be painted over by the content.
+            if (actualFirstPageHeight > 0 && actualFirstPageHeight < firstPageHeight) {
+                firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
+                area.footnoteArea.setAbsY(firstPage.getBottom() - actualFirstPageHeight);
+                area.footnoteArea.reset(c);
+                area.footnoteArea.layout(c);
+                area.footnoteArea.calcChildLocations();
+                clearFootnoteAreaPages(area);
+                firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
+                _footnoteAreas.put(firstPage, area);
+                int finalDesiredHeight = area.footnoteArea.getBorderBoxHeight(c);
+                reserveSubsequentPagesForFootnoteArea(c, area, finalDesiredHeight,
+                        area.footnoteArea.getAbsY(), 1);
+            }
         } else {
             area.footnoteArea.calcChildLocations();
         }
+    }
+
+    /**
+     * The lowest bottom (absolute Y) of any element on the first
+     * page, or 0 if none does.
+     */
+    private static int deepestBottomOnFirstPage(LayoutContext c, Box box, PageBox firstPage) {
+        int top = box.getAbsY();
+        if (top >= firstPage.getBottom()) {
+            return 0;
+        }
+        int bottom = top + box.getBorderBoxHeight(c);
+        if (bottom <= firstPage.getBottom() || box.getChildCount() == 0) {
+            return bottom;
+        }
+
+        int deepestChildBottom = 0;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            deepestChildBottom = Math.max(deepestChildBottom,
+                    deepestBottomOnFirstPage(c, box.getChild(i), firstPage));
+        }
+        return deepestChildBottom;
     }
 
     private void reserveSubsequentPagesForFootnoteArea(
