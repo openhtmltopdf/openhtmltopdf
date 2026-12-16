@@ -98,6 +98,8 @@ public class LayoutContext implements CssContext {
 
     private boolean _mayCheckKeepTogether = true;
 
+    private boolean _inAvoidRunRelayout = false;
+
     private boolean _lineBreakedBecauseOfNoWrap = false;
 
     private BreakAtLineContext _breakAtLineContext;
@@ -531,6 +533,19 @@ public class LayoutContext implements CssContext {
 
     public void setPage(PageBox page) {
         _page = page;
+    }
+
+    /**
+     * Whether a page-break-before/after: avoid run is being laid out again. Runs nested
+     * inside it are then laid out once, not retried, so retries do not multiply with
+     * the nesting depth.
+     */
+    public boolean isInAvoidRunRelayout() {
+        return _inAvoidRunRelayout;
+    }
+
+    public void setInAvoidRunRelayout(boolean inAvoidRunRelayout) {
+        _inAvoidRunRelayout = inAvoidRunRelayout;
     }
 
     public boolean isMayCheckKeepTogether() {

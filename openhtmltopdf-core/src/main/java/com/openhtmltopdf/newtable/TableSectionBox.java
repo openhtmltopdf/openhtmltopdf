@@ -82,13 +82,18 @@ public class TableSectionBox extends BlockBox {
         int cRow = 0;
         _grid.clear();
         ensureChildren(c);
-        
+
+        int rowCount = 0;
+        for (Iterator<TableRowBox> i = getChildIteratorOfType(TableRowBox.class); i.hasNext(); i.next()) {
+            rowCount++;
+        }
+
         for (Iterator<TableRowBox> i = getChildIteratorOfType(TableRowBox.class); i.hasNext(); cRow++) {
             TableRowBox row = i.next();
             row.ensureChildren(c);
             for (Iterator<TableCellBox> j = row.getChildIteratorOfType(TableCellBox.class); j.hasNext(); ) {
                 TableCellBox cell = j.next();
-                addCell(row, cell, cRow);
+                addCell(row, cell, cRow, rowCount);
             }
         }
     }
@@ -166,8 +171,10 @@ public class TableSectionBox extends BlockBox {
         super.layoutChildren(c, contentStart);
     }
     
-    private void addCell(TableRowBox row, TableCellBox cell, int cRow) {
-        int rSpan = cell.getStyle().getRowSpan();
+    private void addCell(TableRowBox row, TableCellBox cell, int cRow, int rowCount) {
+        // A rowspan never reaches past the section's last row, as in browsers: the
+        // grid gets no rows that no row box fills.
+        int rSpan = Math.max(1, Math.min(cell.getStyle().getRowSpan(), rowCount - cRow));
         int cSpan = cell.getStyle().getColSpan();
         
         List<ColumnData> columns = getTable().getColumns();

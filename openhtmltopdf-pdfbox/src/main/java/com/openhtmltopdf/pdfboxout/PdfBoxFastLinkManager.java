@@ -527,6 +527,74 @@ public class PdfBoxFastLinkManager {
         Rectangle2D boundingBox;
     }
 
+    /**
+     * Above this many points an outline is linked by its bounding box: ear clipping
+     * takes time that grows with the cube of the points, and a link needs no more.
+     */
+    private static final int MAX_TRIANGULATED_POINTS = 512;
+
+    /**
+     * Triangulates each closed outline of a flattened {@link Area} on its own. An
+     * area made of several outlines, such as a polygon that touches itself, cannot
+     * be cut into ears as one point list.
+     */
+    private static List<Triangle> triangulate(PathIterator pathIterator) {
+        List<List<Point2D.Float>> outlines = new ArrayList<>();
+        List<Point2D.Float> points = null;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        int pointCount = 0;
+        double[] vals = new double[6];
+
+        while (!pathIterator.isDone()) {
+            int type = pathIterator.currentSegment(vals);
+            switch (type) {
+                case PathIterator.SEG_CUBICTO:
+                case PathIterator.SEG_QUADTO:
+                    throw new RuntimeException("Invalid State, Area should never give us a curve here!");
+                case PathIterator.SEG_MOVETO:
+                    points = new ArrayList<>();
+                    outlines.add(points);
+                    // fall through
+                case PathIterator.SEG_LINETO:
+                    float x = (float) vals[0];
+                    float y = (float) vals[1];
+                    minX = Math.min(minX, x);
+                    minY = Math.min(minY, y);
+                    maxX = Math.max(maxX, x);
+                    maxY = Math.max(maxY, y);
+                    if (pointCount++ < MAX_TRIANGULATED_POINTS) {
+                        points.add(new Point2D.Float(x, y));
+                    }
+                    break;
+                default:
+                    break;
+            }
+            pathIterator.next();
+        }
+
+        List<Triangle> triangles = new ArrayList<>();
+
+        if (pointCount > MAX_TRIANGULATED_POINTS) {
+            outlines.clear();
+            List<Point2D.Float> box = new ArrayList<>();
+            box.add(new Point2D.Float(minX, minY));
+            box.add(new Point2D.Float(maxX, minY));
+            box.add(new Point2D.Float(maxX, maxY));
+            box.add(new Point2D.Float(minX, maxY));
+            outlines.add(box);
+        }
+
+        for (List<Point2D.Float> outline : outlines) {
+            removeDoublicatePoints(outline);
+            KongAlgo algo = new KongAlgo(outline);
+            algo.runKong();
+            triangles.addAll(algo.getTriangles());
+        }
+
+        return triangles;
+    }
+
     static QuadPointShape mapShapeToQuadPoints(AffineTransform transform, Shape linkShape, Rectangle2D targetArea) {
         List<Point2D.Float> points = new ArrayList<>();
         AffineTransform transformForQuads = new AffineTransform();
@@ -536,42 +604,16 @@ public class PdfBoxFastLinkManager {
         transformForQuads.scale(1, -1);
         transformForQuads.concatenate(AffineTransform.getScaleInstance(transform.getScaleX(), transform.getScaleX()));
         Area area = new Area(linkShape);
-        PathIterator pathIterator = area.getPathIterator(transformForQuads, 1.0);
-        double[] vals = new double[6];
-        while (!pathIterator.isDone()) {
-            int type = pathIterator.currentSegment(vals);
-            switch (type) {
-                case PathIterator.SEG_CUBICTO:
-                    throw new RuntimeException("Invalid State, Area should never give us a curve here!");
-                case PathIterator.SEG_LINETO:
-                    points.add(new Point2D.Float((float) vals[0], (float) vals[1]));
-                    break;
-                case PathIterator.SEG_MOVETO:
-                    points.add(new Point2D.Float((float) vals[0], (float) vals[1]));
-                    break;
-                case PathIterator.SEG_QUADTO:
-                    throw new RuntimeException("Invalid State, Area should never give us a curve here!");
-                case PathIterator.SEG_CLOSE:
-                    break;
-                default:
-                    break;
-            }
-            pathIterator.next();
-        }
-
-        removeDoublicatePoints(points);
-
-        KongAlgo algo = new KongAlgo(points);
-        algo.runKong();
+        List<Triangle> triangles = triangulate(area.getPathIterator(transformForQuads, 1.0));
 
         float minX = (float) targetArea.getMaxX();
         float maxX = (float) targetArea.getMinX();
         float minY = (float) targetArea.getMaxY();
         float maxY = (float) targetArea.getMinY();
 
-        float[] ret = new float[algo.getTriangles().size() * 8];
+        float[] ret = new float[triangles.size() * 8];
         int i = 0;
-        for (Triangle triangle : algo.getTriangles()) {
+        for (Triangle triangle : triangles) {
             ret[i++] = triangle.a.x;
             ret[i++] = triangle.a.y;
             ret[i++] = triangle.b.x;

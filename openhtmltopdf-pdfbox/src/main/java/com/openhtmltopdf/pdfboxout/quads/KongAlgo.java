@@ -182,22 +182,43 @@ public class KongAlgo {
 
 		triangles.clear();
 		int index = 1;
+		// Vertices looked at since the last ear was cut. Once every remaining
+		// vertex was looked at without finding an ear, none will be found: a
+		// self-touching or self-intersecting outline can have no ear at all.
+		int stepsWithoutEar = 0;
 
 		while (points.size() > 3) {
+			if (stepsWithoutEar >= points.size()) {
+				addFan();
+				return;
+			}
 			if (isEar(points.get(getIndex(index, -1)), points.get(index), points.get(getIndex(index, 1)))) {
 				// cut ear
 				triangles.add(new Triangle(points.get(getIndex(index, -1)), points.get(index),
 						points.get(getIndex(index, 1))));
-				points.remove(points.get(index));
+				points.remove(index);
 				index = getIndex(index, -1);
+				stepsWithoutEar = 0;
 
 			} else {
 				index = getIndex(index, 1);
+				stepsWithoutEar++;
 			}
 		}
 		// add last triangle
 		triangles.add(new Triangle(points.get(0), points.get(1), points.get(2)));
 
+	}
+
+	/*
+	 * Covers what is left of the polygon with a fan from its first point, for an
+	 * outline that has no ear. Not exact, but every triangle stays within the
+	 * points' bounds, which is all a link's quad points need.
+	 */
+	private void addFan() {
+		for (int i = 1; i < points.size() - 1; i++) {
+			triangles.add(new Triangle(points.get(0), points.get(i), points.get(i + 1)));
+		}
 	}
 
 	public List<Triangle> getTriangles() {

@@ -239,22 +239,30 @@ public class BlockBoxing {
                 }
             }
 
-            if (mightNeedRelayout) {
+            // Inside the relayout of an enclosing run, nested runs are laid out once
+            // and not retried: otherwise every level of nesting would multiply the
+            // layouts of the levels below it, up to three times each.
+            if (mightNeedRelayout && !c.isInAvoidRunRelayout()) {
                 int runStart = relayoutDataList.getRunStart(runEnd);
                 int newChildOffset;
 
                 if ( isPageBreakBetweenChildBoxes(relayoutDataList, runStart, runEnd, c, block) ) {
-                    block.resetChildren(c, runStart, offset);
-
-                    newChildOffset = relayoutRun(
-                            c, localChildren, block,
-                            relayoutDataList, runStart, offset, true);
-
-                    if ( isPageBreakBetweenChildBoxes(relayoutDataList, runStart, runEnd, c, block) ) {
+                    c.setInAvoidRunRelayout(true);
+                    try {
                         block.resetChildren(c, runStart, offset);
+
                         newChildOffset = relayoutRun(
                                 c, localChildren, block,
-                                relayoutDataList, runStart, offset, false);
+                                relayoutDataList, runStart, offset, true);
+
+                        if ( isPageBreakBetweenChildBoxes(relayoutDataList, runStart, runEnd, c, block) ) {
+                            block.resetChildren(c, runStart, offset);
+                            newChildOffset = relayoutRun(
+                                    c, localChildren, block,
+                                    relayoutDataList, runStart, offset, false);
+                        }
+                    } finally {
+                        c.setInAvoidRunRelayout(false);
                     }
 
                     return Integer.valueOf(newChildOffset);

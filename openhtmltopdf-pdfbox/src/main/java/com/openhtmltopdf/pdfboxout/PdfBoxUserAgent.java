@@ -146,7 +146,11 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
             }
         }
 
-        if (resource != null) {
+        if (resource != null && resource.getImage() instanceof PdfBoxImage) {
+            // Hand out a copy the first time too: whoever uses the image scales it, and
+            // a background-size of 0 would otherwise leave the cached image 0 wide.
+            resource = new ImageResource(resource.getImageUri(), ((PdfBoxImage) resource.getImage()).copy());
+        } else if (resource != null) {
             resource = new ImageResource(resource.getImageUri(), resource.getImage());
         } else {
             resource = new ImageResource(uriStr, null);

@@ -512,6 +512,12 @@ public abstract class AbstractOutputDevice implements OutputDevice {
         float imageWidth = backgroundImage.getWidth();
         float imageHeight = backgroundImage.getHeight();
 
+        // background-size can scale the image to nothing (0px, or a size below one
+        // device unit). There is nothing to draw then, and tiling would step by 0.
+        if (imageWidth < 1 || imageHeight < 1) {
+            return;
+        }
+
         BackgroundPosition position = bgImage.backgroundPosition;
 
         xoff += calcOffset(c, style, position.getHorizontal(), localBGImageContainer.width, imageWidth);
@@ -546,26 +552,43 @@ public abstract class AbstractOutputDevice implements OutputDevice {
         }
     }
 
+    /**
+     * The tile position at or before {@code target} on the grid through {@code current}
+     * with step {@code imageDim}.
+     */
     private int adjustTo(int target, int current, int imageDim) {
-        int result = current;
-        if (result > target) {
-            while (result > target) {
-                result -= imageDim;
-            }
-        } else if (result < target) {
-            while (result < target) {
-                result += imageDim;
-            }
-            if (result != target) {
-                result -= imageDim;
-            }
+        long offset = Math.floorMod((long) current - target, (long) imageDim);
+        return (int) (offset == 0 ? target : target - imageDim + offset);
+    }
+
+    /**
+     * The most tiles one repeated background image is drawn as. Each tile is a draw
+     * call (and in PDF a few bytes of content), so an image scaled to a tiny size over
+     * a large box would otherwise take time and memory without bound. 4px tiles over a
+     * whole A4 page are about 56,000.
+     */
+    private static final long MAX_BACKGROUND_TILES = 250_000;
+
+    private static boolean isTooManyTiles(long across, long down) {
+        if (across * down > MAX_BACKGROUND_TILES) {
+            XRLog.log(Level.WARNING, LogMessageId.LogMessageId2Param.GENERAL_BACKGROUND_TILES_LIMIT,
+                    across * down, MAX_BACKGROUND_TILES);
+            return true;
         }
-        return result;
+        return false;
+    }
+
+    private static long tileCount(int from, int to, int step) {
+        return to <= from ? 0 : ((long) to - from + step - 1) / step;
     }
 
     private void paintTiles(FSImage image, int left, int top, int right, int bottom, boolean interpolate) {
         int width = image.getWidth();
         int height = image.getHeight();
+
+        if (isTooManyTiles(tileCount(left, right, width), tileCount(top, bottom, height))) {
+            return;
+        }
 
         for (int x = left; x < right; x+= width) {
             for (int y = top; y < bottom; y+= height) {
@@ -577,6 +600,10 @@ public abstract class AbstractOutputDevice implements OutputDevice {
     private void paintVerticalBand(FSImage image, int left, int top, int bottom, boolean interpolate) {
         int height = image.getHeight();
 
+        if (isTooManyTiles(1, tileCount(top, bottom, height))) {
+            return;
+        }
+
         for (int y = top; y < bottom; y+= height) {
             drawImage(image, left, y, interpolate);
         }
@@ -584,6 +611,10 @@ public abstract class AbstractOutputDevice implements OutputDevice {
 
     private void paintHorizontalBand(FSImage image, int left, int top, int right, boolean interpolate) {
         int width = image.getWidth();
+
+        if (isTooManyTiles(tileCount(left, right, width), 1)) {
+            return;
+        }
 
         for (int x = left; x < right; x+= width) {
             drawImage(image, x, top, interpolate);

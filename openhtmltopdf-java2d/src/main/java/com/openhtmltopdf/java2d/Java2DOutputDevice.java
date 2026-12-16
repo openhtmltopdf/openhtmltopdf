@@ -53,8 +53,9 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
 
     /**
      * An open opacity group: the image its content is painted into, where that image
-     * goes on the device, and the graphics and stacks to go back to. Null for a group
-     * that has no area to paint in.
+     * goes on the device, and the graphics and stacks to go back to. The image is null
+     * for a group that has no area to paint in, and for one painted without an image
+     * (then {@code outerComposite} is the composite to restore).
      */
     private static class OpacityGroup {
         private final Graphics2D outer;
@@ -63,19 +64,31 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
         private final BufferedImage image;
         private final Rectangle deviceBounds;
         private final float opacity;
+        private final Composite outerComposite;
 
         private OpacityGroup(Graphics2D outer, Deque<Shape> outerClips, Deque<AffineTransform> outerTransforms,
-                BufferedImage image, Rectangle deviceBounds, float opacity) {
+                BufferedImage image, Rectangle deviceBounds, float opacity, Composite outerComposite) {
             this.outer = outer;
             this.outerClips = outerClips;
             this.outerTransforms = outerTransforms;
             this.image = image;
             this.deviceBounds = deviceBounds;
             this.opacity = opacity;
+            this.outerComposite = outerComposite;
         }
     }
 
+    /**
+     * The most pixels the images of all open opacity groups may hold together, about
+     * 128 MB. Nested groups each hold an image of the clip's size until they close, so
+     * deep nesting would otherwise take memory without bound. A group beyond the budget
+     * is painted straight onto its parent at its opacity: overlapping content inside it
+     * then shows through itself, but nothing is lost.
+     */
+    private static final long MAX_OPACITY_GROUP_PIXELS = 32L * 1024 * 1024;
+
     private final Deque<OpacityGroup> _opacityGroups = new ArrayDeque<>();
+    private long _opacityGroupPixels;
 
     private Graphics2D _graphics;
     private Java2DFont _font;
@@ -285,9 +298,18 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
                 _graphics.getDeviceConfiguration().getBounds();
 
         if (deviceBounds.isEmpty()) {
-            _opacityGroups.push(new OpacityGroup(_graphics, _clipStack, _transformStack, null, deviceBounds, opacity));
+            _opacityGroups.push(new OpacityGroup(_graphics, _clipStack, _transformStack, null, deviceBounds, opacity, null));
             return;
         }
+
+        long pixels = (long) deviceBounds.width * deviceBounds.height;
+        if (_opacityGroupPixels + pixels > MAX_OPACITY_GROUP_PIXELS) {
+            Composite composite = _graphics.getComposite();
+            _opacityGroups.push(new OpacityGroup(_graphics, _clipStack, _transformStack, null, deviceBounds, opacity, composite));
+            _graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity * alphaOf(composite)));
+            return;
+        }
+        _opacityGroupPixels += pixels;
 
         BufferedImage image = new BufferedImage(deviceBounds.width, deviceBounds.height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D group = image.createGraphics();
@@ -304,7 +326,7 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
             group.setClip(clip);
         }
 
-        _opacityGroups.push(new OpacityGroup(_graphics, _clipStack, _transformStack, image, deviceBounds, opacity));
+        _opacityGroups.push(new OpacityGroup(_graphics, _clipStack, _transformStack, image, deviceBounds, opacity, null));
 
         _graphics = group;
         _clipStack = new ArrayDeque<>();
@@ -315,12 +337,25 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
         _transformStack.push(group.getTransform());
     }
 
+    private static float alphaOf(Composite composite) {
+        if (composite instanceof AlphaComposite &&
+            ((AlphaComposite) composite).getRule() == AlphaComposite.SRC_OVER) {
+            return ((AlphaComposite) composite).getAlpha();
+        }
+        return 1f;
+    }
+
     @Override
     public void popOpacity() {
         OpacityGroup open = _opacityGroups.pop();
+        if (open.outerComposite != null) {
+            _graphics.setComposite(open.outerComposite);
+            return;
+        }
         if (open.image == null) {
             return;
         }
+        _opacityGroupPixels -= (long) open.image.getWidth() * open.image.getHeight();
 
         _graphics.dispose();
         _graphics = open.outer;
@@ -330,7 +365,8 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
         AffineTransform transform = _graphics.getTransform();
         Composite composite = _graphics.getComposite();
         _graphics.setTransform(new AffineTransform());
-        _graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, open.opacity));
+        // Inside a group painted without an image, its opacity is in the composite.
+        _graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, open.opacity * alphaOf(composite)));
         _graphics.drawImage(open.image, open.deviceBounds.x, open.deviceBounds.y, null);
         _graphics.setComposite(composite);
         _graphics.setTransform(transform);

@@ -1596,14 +1596,25 @@ public class CalculatedStyle {
         return isCollapseBorders() ? 0 : (int) getFloatPropertyProportionalTo(CSSName.FS_BORDER_SPACING_VERTICAL, 0, c);
     }
 
+    /**
+     * The largest rowspan HTML allows; larger values are clamped to it (HTML, 4.9.12
+     * Processing model). Keeps a huge rowspan from allocating a grid row per spanned row.
+     */
+    public static final int MAX_ROWSPAN = 65534;
+
+    /**
+     * The largest colspan HTML allows; larger values are clamped to it.
+     */
+    public static final int MAX_COLSPAN = 1000;
+
     public int getRowSpan() {
         int result = (int) asFloat(CSSName.FS_ROWSPAN);
-        return result > 0 ? result : 1;
+        return result > 0 ? Math.min(result, MAX_ROWSPAN) : 1;
     }
 
     public int getColSpan() {
         int result = (int) asFloat(CSSName.FS_COLSPAN);
-        return result > 0 ? result : 1;
+        return result > 0 ? Math.min(result, MAX_COLSPAN) : 1;
     }
 
     public float getFSPageBreakMinHeight(CssContext c){
