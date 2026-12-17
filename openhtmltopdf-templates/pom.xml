@@ -36,6 +36,12 @@
             <artifactId>openhtmltopdf-svg-support</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <dependency>
+            <!-- Used to come transitively with xmlgraphics-commons, which dropped it in 2.12. -->
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>${open.commons.io.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.thymeleaf</groupId>
