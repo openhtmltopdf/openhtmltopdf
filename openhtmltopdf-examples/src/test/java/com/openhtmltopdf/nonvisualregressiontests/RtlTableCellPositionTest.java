@@ -11,6 +11,8 @@ import java.io.IOException;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import com.openhtmltopdf.bidi.support.ICUBidiReorderer;
+import com.openhtmltopdf.bidi.support.ICUBidiSplitter;
 import com.openhtmltopdf.css.style.CssContext;
 import com.openhtmltopdf.pdfboxout.PdfBoxRenderer;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
@@ -33,8 +35,9 @@ public class RtlTableCellPositionTest {
 
     private static final String HTML =
         "<html><head><style>\n" +
-        "table { width: 300px; border-collapse: separate; border-spacing: 0; }\n" +
-        "td, th { padding: 0 4px; }\n" +
+        "table { width: 300px; border-collapse: separate; border-spacing: 0; background: #dbe7f5; margin-bottom: 16px; }\n" +
+        "td, th { padding: 0 4px; border: 1px solid #333; }\n" +
+        "th { text-align: start; }\n" +
         "</style></head>\n" +
         "<body>\n" +
         "  <table id=\"sized\" dir=\"rtl\"><tr>\n" +
@@ -53,6 +56,8 @@ public class RtlTableCellPositionTest {
         if (rootBox == null) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.withHtmlContent(HTML, null);
+            builder.useUnicodeBidiSplitter(new ICUBidiSplitter.ICUBidiSplitterFactory());
+            builder.useUnicodeBidiReorderer(new ICUBidiReorderer());
             builder.toStream(new ByteArrayOutputStream());
             try (PdfBoxRenderer renderer = builder.buildPdfRenderer()) {
                 renderer.layout();
