@@ -71,9 +71,9 @@
 			<artifactId>jeuclid-core</artifactId>
 			<version>3.1.12</version>
 			<exclusions>
-				<!-- jeuclid declares Batik 1.9, whose batik-svg-dom would win over the 1.17 one
-				     from svg-support (nearer in the tree) and mix 1.9 and 1.17 Batik jars.
-				     svg-support provides batik-svg-dom 1.17. -->
+				<!-- jeuclid declares Batik 1.9, whose batik-svg-dom would win over the 1.20 one
+				     from svg-support (nearer in the tree) and mix 1.9 and 1.20 Batik jars.
+				     svg-support provides batik-svg-dom 1.20. -->
 				<exclusion>
 					<groupId>org.apache.xmlgraphics</groupId>
 					<artifactId>batik-svg-dom</artifactId>

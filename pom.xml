@@ -299,14 +299,17 @@
 
   <properties>
     <revision>1.1.5-SNAPSHOT</revision> <!-- only used for local development, overriden in github actions -->
-    <open.batik.version>1.17</open.batik.version>
+    <open.batik.version>1.20</open.batik.version>
 
     <!-- Please keep xmlgraphics-commons up to date with batik. -->
-    <open.xmlgraphics.commons.version>2.9</open.xmlgraphics.commons.version>
+    <open.xmlgraphics.commons.version>2.12</open.xmlgraphics.commons.version>
 
     <!-- NOTE: Rhino is an optional dependency of Batik-Bridge. This version should match
          the version specified by Batik-Bridge. -->
-    <open.rhino.version>1.7.14</open.rhino.version>
+    <open.rhino.version>1.7.15.1</open.rhino.version>
+
+    <!-- Only used by the examples and templates modules, which are not deployed. -->
+    <open.commons.io.version>2.22.0</open.commons.io.version>
 
     <open.junit4.version>4.13.1</open.junit4.version>
 
