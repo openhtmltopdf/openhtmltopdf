@@ -1128,10 +1128,12 @@ public class BlockBox extends Box {
      * A block in a right-to-left containing block starts at its right edge: with no
      * auto margin the widths are over-constrained, and CSS 2.1 section 10.3.3 then
      * ignores margin-left instead of margin-right. So a narrower block moves right and
-     * a wider one sticks out on the left, as in browsers.
+     * a wider one sticks out on the left, as in browsers. Table cells are skipped:
+     * margins do not apply to them (CSS 2.1 section 8.3), and their table places them.
      */
     private void alignToStartInRtl(LayoutContext c, RectPropertySet padding, BorderPropertySet border) {
         if (isAnonymous() ||
+            getStyle().isTableCell() ||
             !getStyle().isNeedAutoMarginResolution() ||
             getStyle().isIdent(CSSName.MARGIN_LEFT, IdentValue.AUTO) ||
             getStyle().isIdent(CSSName.MARGIN_RIGHT, IdentValue.AUTO)) {
