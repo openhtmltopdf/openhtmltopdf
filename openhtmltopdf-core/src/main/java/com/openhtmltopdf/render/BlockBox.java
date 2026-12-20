@@ -2273,13 +2273,10 @@ public class BlockBox extends Box {
         int lineWidth = 0;
 
         InlineBox trimmableIB = null;
-        // Generated content isn't whitespace-processed like document text, and
-        // layout fits an indented first line, or one holding an inside list
-        // marker of an enclosing list item, differently from how the maximum
-        // measures it. A percentage indent can resolve to 0 here and not in
-        // layout.
+        // The minimum is raised only for plain nowrap text whose maximum is exactly
+        // its laid-out line. A percentage indent can resolve to 0 here and not in layout.
         boolean onlyNoWrapText = isCellOfOwnTable() && getPseudoElementOrClass() == null &&
-                !isInFirstLineOrLetterScope(c) && !isUnderMaxWidth() && !isInListItem(c) &&
+                !isInFirstLineOrLetterScope(c) && !isUnderMaxWidth() && !isInListItem() &&
                 textIndent == 0 && getStyle().hasAbsoluteUnit(CSSName.TEXT_INDENT);
 
         for (Styleable child : _inlineContent) {
@@ -2312,11 +2309,6 @@ public class BlockBox extends Box {
                 IdentValue whitespace = iB.getStyle().getWhitespace();
 
                 iB.calcMinMaxWidth(c, getContentWidth(), lineWidth == 0);
-                // Elements charge padding to each fragment, an empty last box keeps
-                // the trailing space, negative or fractional spacing is rounded
-                // differently here than in layout, and kerned text is measured
-                // whole here but kerned by word and trimmed in layout, so their
-                // maximum can differ from the line.
                 if (onlyNoWrapText && (whitespace != IdentValue.NOWRAP || iB.getElement() != null ||
                         iB.getText().isEmpty() || hasUnevenSpacing(c, iB) || hasKerning(c, iB))) {
                     onlyNoWrapText = false;
@@ -2390,9 +2382,8 @@ public class BlockBox extends Box {
         if (lineWidth > childMaxWidth) {
             childMaxWidth = lineWidth;
         }
-        // Nowrap text with no inline elements cannot break, so its narrowest
-        // layout is its widest line, even when the bidi splitter has cut it
-        // into one box per direction run.
+        // Nowrap text cannot break, so its narrowest layout is its whole line, even
+        // when the bidi splitter has cut it into one box per direction run.
         if (onlyNoWrapText && childMaxWidth > childMinWidth) {
             childMinWidth = childMaxWidth;
         }
@@ -2401,22 +2392,15 @@ public class BlockBox extends Box {
         _maxWidth += childMaxWidth;
     }
 
-    /**
-     * Whether this box is the cell of a table element, in a table of a table
-     * element. A block between the text and its cell can be sized or indented
-     * in layout in ways the maximum doesn't measure, and generated tables size
-     * their columns differently.
-     */
+    /** Whether this is a cell the document wrote, in a table it wrote: generated tables size columns differently. */
     private boolean isCellOfOwnTable() {
         return this instanceof TableCellBox && !isAnonymous() &&
                 !((TableCellBox) this).getTable().isAnonymous();
     }
 
     /**
-     * Whether a ::first-line or ::first-letter style can apply to this box: one
-     * of this box or a box it sits in, such as its table, or one layout is
-     * applying now, which can also reach an absolute box that columns lay out
-     * early, inside the styled block though its containing block is outside it.
+     * Whether a ::first-line or ::first-letter style reaches this box, including one
+     * layout is applying now (columns lay out absolute boxes early).
      */
     private boolean isInFirstLineOrLetterScope(LayoutContext c) {
         if (c.getFirstLinesTracker().hasStyles() || c.getFirstLettersTracker().hasStyles()) {
@@ -2433,16 +2417,8 @@ public class BlockBox extends Box {
         return false;
     }
 
-    /**
-     * Whether a list item's marker can share this box's first line: one layout
-     * is placing now, or that of a list item this box sits in, which widths
-     * measured before that list item's layout, as shrink-to-fit boxes do, can't
-     * see.
-     */
-    private boolean isInListItem(LayoutContext c) {
-        if (c.getCurrentMarkerData() != null) {
-            return true;
-        }
+    /** Whether this box is in a list item, whose marker layout can place on its first line. */
+    private boolean isInListItem() {
         for (Box box = getParent(); box != null; box = box.getParent()) {
             if (box.getStyle() != null && box.getStyle().isListItem()) {
                 return true;
@@ -2464,10 +2440,7 @@ public class BlockBox extends Box {
         return false;
     }
 
-    /**
-     * Whether the box's letter- or word-spacing is negative or a fraction of a
-     * dot, as calc() can produce.
-     */
+    /** Whether the box's letter- or word-spacing is negative or a fraction of a dot. */
     private static boolean hasUnevenSpacing(LayoutContext c, InlineBox iB) {
         TextSpacing spacing = TextSpacing.from(iB.getStyle(), c);
         return !isWholeAndNonNegative(spacing.getLetterSpacing()) ||
@@ -2478,9 +2451,6 @@ public class BlockBox extends Box {
         return value >= 0 && value == Math.rint(value);
     }
 
-    /**
-     * Whether the font kerns any two neighbouring characters of the box's text.
-     */
     private static boolean hasKerning(LayoutContext c, InlineBox iB) {
         String text = iB.getText();
         FSFont font = iB.getStyle().getFSFont(c);

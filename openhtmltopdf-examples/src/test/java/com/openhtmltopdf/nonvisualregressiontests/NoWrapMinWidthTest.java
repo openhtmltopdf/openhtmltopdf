@@ -9,6 +9,7 @@ import java.io.IOException;
 
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import com.openhtmltopdf.bidi.support.ICUBidiReorderer;
 import com.openhtmltopdf.bidi.support.ICUBidiSplitter;
@@ -19,6 +20,7 @@ import com.openhtmltopdf.render.BlockBox;
 import com.openhtmltopdf.render.Box;
 import com.openhtmltopdf.render.InlineLayoutBox;
 import com.openhtmltopdf.render.LineBox;
+import com.openhtmltopdf.testlistener.PrintingRunner;
 import com.openhtmltopdf.visualtest.TestSupport;
 
 /**
@@ -28,6 +30,7 @@ import com.openhtmltopdf.visualtest.TestSupport;
  * direction run. Other content, and text whose maximum width may not measure
  * its line, keeps its current minimum.
  */
+@RunWith(PrintingRunner.class)
 public class NoWrapMinWidthTest {
 
     @BeforeClass
@@ -147,11 +150,6 @@ public class NoWrapMinWidthTest {
         pair("page-count", "", "page-count", NOWRAP, "") + tight("page-count-control", "", " class=\"page-number\"", NOWRAP, "") +
         "</body></html>";
 
-    /**
-     * Columns lay out an absolute box early, while the ::first-line or
-     * ::first-letter style of a block around them is applied, though the box's
-     * containing block is outside that block.
-     */
     private static String absoluteInColumns(String pseudo) {
         return "<html><head><style>\n" +
             "table { border-collapse: separate; border-spacing: 0; }\n" +
@@ -264,10 +262,8 @@ public class NoWrapMinWidthTest {
     }
 
     /**
-     * Content that can wrap, or whose maximum width may not measure its line,
-     * keeps its current minimum: the width of its widest piece, held alone in the
-     * control cell. The minimum leaves out text-indent, so indented cells are
-     * compared with the same text unindented.
+     * The squeezed cell is as narrow as its control cell, which holds only the widest piece,
+     * or for an indented cell the same text unindented, since the minimum leaves out the indent.
      */
     private static void assertKeepsItsMinimum(String id, Box tight, Box roomy, Box control) {
         assertTrue("#" + id + "-tight " + tight.getContentWidth() + " should be narrower than #" + id + "-roomy " +
@@ -288,10 +284,7 @@ public class NoWrapMinWidthTest {
         assertKeepsItsRoomyWidth("rtl");
     }
 
-    /**
-     * Comments split text into several boxes too. Clipped text split that way is
-     * sized like the same text unsplit, which is sized for its whole line.
-     */
+    /** Comments split text into boxes too: split clipped text is sized like the same text unsplit. */
     @Test
     public void testClippedTextSplitByCommentsIsSizedLikeUnsplitText() throws IOException {
         assertEquals("#clipped-split content width",
@@ -304,50 +297,23 @@ public class NoWrapMinWidthTest {
         assertFitsOnOneLine("rtl-percentage-cell");
     }
 
+    @Test
+    public void testWrappingTextKeepsItsMinimum() throws IOException {
+        assertKeepsItsMinimum("rtl-normal");
+    }
+
     /** A block between the text and its cell can be sized in layout in ways the maximum doesn't measure. */
     @Test
     public void testTextInABlockInsideTheCellKeepsItsMinimum() throws IOException {
         assertKeepsItsMinimum("rtl-block");
     }
 
-    /** Generated tables size their columns differently. */
+    /** Generated tables size their columns differently, and generated text keeps spaces that layout drops. */
     @Test
-    public void testTextInAnAnonymousCellKeepsItsMinimum() throws IOException {
+    public void testGeneratedCellsAndTablesKeepTheirMinimum() throws IOException {
         assertFirstCellKeepsItsMinimum("rtl-anonymous-cell");
-    }
-
-    @Test
-    public void testTextInACellOfAnAnonymousTableKeepsItsMinimum() throws IOException {
         assertKeepsItsMinimum("rtl-anonymous-table");
-    }
-
-    /** The maximum counts the spaces of generated content, which layout drops at the start of the line. */
-    @Test
-    public void testGeneratedCellKeepsItsMinimum() throws IOException {
         assertFirstCellKeepsItsMinimum("generated-cell");
-    }
-
-    /** Layout fits an indented first line differently from how the maximum measures it. */
-    @Test
-    public void testIndentedTextKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("indent");
-    }
-
-    /** A percentage indent resolves to 0 while the minimum is measured, and not in layout. */
-    @Test
-    public void testPercentageIndentKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("percent-indent");
-    }
-
-    /** The maximum subtracts a negative indent from every box, not only the first. */
-    @Test
-    public void testNegativeIndentKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-negative-indent");
-    }
-
-    @Test
-    public void testWrappingTextKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-normal");
     }
 
     /** Each direction run of a padded element is charged the element's padding. */
@@ -361,97 +327,63 @@ public class NoWrapMinWidthTest {
         assertKeepsItsMinimum("rtl-inline-block");
     }
 
-    /** The maximum is measured without the ::first-line font. */
-    @Test
-    public void testFirstLineStyleKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-first-line");
-    }
-
-    /** The maximum is measured without the ::first-letter font. */
-    @Test
-    public void testFirstLetterStyleKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-first-letter");
-    }
-
-    /** The ::first-line style of a block around the table reaches the cell. */
-    @Test
-    public void testFirstLineStyleAroundTheTableKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-outer-first-line");
-    }
-
-    /** A table's ::first-line style reaches the text of its first row. */
-    @Test
-    public void testFirstLineStyleOfTheTableKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-table-first-line");
-    }
-
-    @Test
-    public void testFirstLineStyleAppliedAroundColumnsKeepsItsMinimum() throws IOException {
-        assertAbsoluteKeepsItsMinimum("first-line");
-    }
-
-    @Test
-    public void testFirstLetterStyleAppliedAroundColumnsKeepsItsMinimum() throws IOException {
-        assertAbsoluteKeepsItsMinimum("first-letter");
-    }
-
-    /** max-width caps the maximum but not the minimum. */
-    @Test
-    public void testMaxWidthKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-max-width");
-    }
-
-    @Test
-    public void testMaxWidthAroundTheTableKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-outer-max-width");
-    }
-
-    /** An inside list marker indents the first line, which can be in a table cell of the list item. */
-    @Test
-    public void testInsideListMarkerKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-list-marker");
-    }
-
-    /** A table around the list measures the cell before the list item's layout sets its marker. */
-    @Test
-    public void testInsideListMarkerInATableKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-list-in-table");
-    }
-
-    /** So does an inline-block around the list. */
-    @Test
-    public void testInsideListMarkerInAnInlineBlockKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-list-in-inline-block");
-    }
-
     /** The comment leaves an empty last box, so the maximum keeps the trailing space. */
     @Test
     public void testTextEndingInAnEmptyBoxKeepsItsMinimum() throws IOException {
         assertKeepsItsMinimum("rtl-comment");
     }
 
-    /** Spacing of a fraction of a dot is rounded differently while measuring than in layout. */
+    /** Layout fits an indented first line differently from how the maximum measures it. */
     @Test
-    public void testFractionalLetterSpacingKeepsItsMinimum() throws IOException {
+    public void testIndentedTextKeepsItsMinimum() throws IOException {
+        assertKeepsItsMinimum("indent");
+        assertKeepsItsMinimum("percent-indent");
+        assertKeepsItsMinimum("rtl-negative-indent");
+    }
+
+    /** Negative or fractional spacing is rounded differently while measuring than in layout. */
+    @Test
+    public void testUnevenSpacingKeepsItsMinimum() throws IOException {
         assertKeepsItsMinimum("rtl-fractional-letter-spacing");
-    }
-
-    /** Negative spacing is truncated apart from the text width while measuring, and with it in layout. */
-    @Test
-    public void testNegativeLetterSpacingKeepsItsMinimum() throws IOException {
         assertKeepsItsMinimum("rtl-negative-letter-spacing");
-    }
-
-    /** Negative spacing is truncated apart from the text width while measuring, and with it in layout. */
-    @Test
-    public void testNegativeWordSpacingKeepsItsMinimum() throws IOException {
         assertKeepsItsMinimum("rtl-negative-word-spacing");
     }
 
-    /** Kerned text is measured whole while measuring, and kerned by word and trimmed in layout. */
+    /** Kerned text is measured whole, but kerned by word and trimmed in layout. */
     @Test
     public void testKernedTextKeepsItsMinimum() throws IOException {
         assertKeepsItsMinimum("rtl-kerned");
+    }
+
+    /** The maximum is measured without the ::first-line or ::first-letter font of the cell or a box around it. */
+    @Test
+    public void testFirstLineAndFirstLetterStylesKeepTheirMinimum() throws IOException {
+        assertKeepsItsMinimum("rtl-first-line");
+        assertKeepsItsMinimum("rtl-first-letter");
+        assertKeepsItsMinimum("rtl-outer-first-line");
+        assertKeepsItsMinimum("rtl-table-first-line");
+    }
+
+    /** Columns lay out an absolute box early, while the style of a block around them applies. */
+    @Test
+    public void testFirstLineAndFirstLetterStylesAroundColumnsKeepTheirMinimum() throws IOException {
+        assertAbsoluteKeepsItsMinimum("first-line");
+        assertAbsoluteKeepsItsMinimum("first-letter");
+    }
+
+    /** max-width on the cell or a box around it caps the maximum but not the minimum. */
+    @Test
+    public void testMaxWidthKeepsItsMinimum() throws IOException {
+        assertKeepsItsMinimum("rtl-max-width");
+        assertKeepsItsMinimum("rtl-outer-max-width");
+    }
+
+    /** A list marker can share the cell's first line, and a box around the list measures the cell before it's set. */
+    @Test
+    public void testListItemsKeepTheirMinimum() throws IOException {
+        assertKeepsItsMinimum("rtl-list-marker");
+        assertKeepsItsMinimum("rtl-list-in-table");
+        assertKeepsItsMinimum("rtl-list-in-inline-block");
     }
 
     /** Page counters are measured with a placeholder wider than the number printed. */
