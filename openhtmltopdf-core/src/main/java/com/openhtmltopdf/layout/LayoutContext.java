@@ -53,6 +53,7 @@ import com.openhtmltopdf.render.FSFontMetrics;
 import com.openhtmltopdf.render.InlineBox;
 import com.openhtmltopdf.render.MarkerData;
 import com.openhtmltopdf.render.PageBox;
+import com.openhtmltopdf.util.LimitExceededException;
 import com.openhtmltopdf.util.LogMessageId;
 import com.openhtmltopdf.util.XRLog;
 
@@ -118,6 +119,8 @@ public class LayoutContext implements CssContext {
      * again against
      * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxLayoutRetries()}.
      */
+    private int _boxLayoutDepth = 0;
+
     private long _firstLayouts = 0;
     private long _relayouts = 0;
     private boolean _warnedRelayoutBudget = false;
@@ -683,6 +686,30 @@ public class LayoutContext implements CssContext {
 
     public void setBuildingColumnCopy(boolean buildingColumnCopy) {
         _buildingColumnCopy = buildingColumnCopy;
+    }
+
+    /**
+     * Called as the layout of a block box starts, paired with {@link #exitBoxLayout()}.
+     * Layout recurses with the nesting of the boxes, and missing table parts get boxes of
+     * their own: a table cell without a table and row nests four boxes for its one
+     * element. So boxes are held to a limit as well, before the stack overflows: a third
+     * more than {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxDocumentDepth()},
+     * as a table without a row group element (common in XHTML) has four boxes for its
+     * three elements. Past it, a {@link LimitExceededException} is thrown.
+     */
+    public void enterBoxLayout() {
+        int maxElements = _sharedContext.getRenderLimits().getMaxDocumentDepth();
+        long max = maxElements + maxElements / 3L;
+        if (_boxLayoutDepth >= max) {
+            throw new LimitExceededException(
+                    "The boxes of the document are nested more than " + max +
+                    " deep, the limit for RenderLimits.getMaxDocumentDepth() of " + maxElements);
+        }
+        _boxLayoutDepth++;
+    }
+
+    public void exitBoxLayout() {
+        _boxLayoutDepth--;
     }
 
     /**

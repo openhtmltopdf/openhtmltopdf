@@ -300,7 +300,7 @@ public class TableBox extends BlockBox {
 
     @Override
     public void layout(LayoutContext c) {
-        countLayout(c);
+        // Counted for the retry budget and the box depth limit by super.layout in layoutTable.
         boolean pushedLayer = checkPushLayer(c, getStyle());
 
         checkPushBfc(c);

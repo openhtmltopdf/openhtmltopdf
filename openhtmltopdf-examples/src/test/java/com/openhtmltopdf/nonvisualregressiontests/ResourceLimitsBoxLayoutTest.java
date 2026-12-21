@@ -17,6 +17,7 @@ import org.junit.runner.RunWith;
 import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.testlistener.PrintingRunner;
+import com.openhtmltopdf.util.LimitExceededException;
 
 /**
  * Small documents whose boxes, nested a few dozen levels deep, were built, laid out or
@@ -195,6 +196,38 @@ public class ResourceLimitsBoxLayoutTest {
 
         try (PDDocument doc = Loader.loadPDF(pdfFromDom(stackedRetries(40), limits))) {
             assertTrue(doc.getNumberOfPages() >= 1);
+        }
+    }
+
+    /**
+     * Table cells without a table or row get an anonymous table, row group and row
+     * each, so their boxes nest four times as deep as their elements, and layout
+     * overflowed the stack well within the element depth limit. Boxes are held to a
+     * limit too now. On a thread with the usual default stack size of 1 MB.
+     */
+    @Test(timeout = 10_000)
+    public void testNestedTableCellsWithoutTables() throws Exception {
+        final String deep = doc("200px 300px",
+            repeat("<div style='display: table-cell'>", 250) + "x" + repeat("</div>", 250));
+        final Throwable[] thrown = new Throwable[1];
+
+        Thread thread = new Thread(null, () -> {
+            try {
+                pdfFromDom(deep, RenderLimits.DEFAULT);
+            } catch (Throwable e) {
+                thrown[0] = e;
+            }
+        }, "default-stack", 1024 * 1024);
+        thread.start();
+        thread.join();
+
+        assertTrue(String.valueOf(thrown[0]), thrown[0] instanceof LimitExceededException);
+
+        // 60 levels are 240 boxes, within the limit.
+        String allowed = doc("200px 300px",
+            repeat("<div style='display: table-cell'>", 60) + "x" + repeat("</div>", 60));
+        try (PDDocument doc = Loader.loadPDF(pdfFromDom(allowed, RenderLimits.DEFAULT))) {
+            assertEquals("x", text(doc));
         }
     }
 

@@ -1211,6 +1211,15 @@ public class BlockBox extends Box {
     public void layout(LayoutContext c, int contentStart) {
         countLayout(c);
 
+        c.enterBoxLayout();
+        try {
+            layoutBox(c, contentStart);
+        } finally {
+            c.exitBoxLayout();
+        }
+    }
+
+    private void layoutBox(LayoutContext c, int contentStart) {
         CalculatedStyle style = getStyle();
 
         boolean pushedLayer = checkPushLayer(c, style);

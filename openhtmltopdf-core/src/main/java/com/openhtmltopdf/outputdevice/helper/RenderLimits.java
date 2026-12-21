@@ -218,6 +218,11 @@ public final class RenderLimits {
      * with the default stack size that happened from about 1,400 levels of lists, 1,500 of
      * tables and 3,000 of divs. Applies to parsed documents too, as older JDKs' XML parsers
      * have no depth limit (newer ones stop at 100).
+     * <br><br>
+     * The boxes laid out for the elements may nest a third deeper, past which layout throws
+     * the same exception: missing table parts get boxes of their own, so a table cell
+     * without a table and row nests four boxes for its one element. On a thread with a
+     * stack smaller than the usual 1 MB, such as 512 KB, lower this limit (to about 150).
      */
     public int getMaxDocumentDepth() {
         return maxDocumentDepth;
