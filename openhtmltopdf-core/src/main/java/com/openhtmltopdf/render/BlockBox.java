@@ -53,8 +53,6 @@ import com.openhtmltopdf.layout.LayoutContext;
 import com.openhtmltopdf.layout.PaintingInfo;
 import com.openhtmltopdf.layout.PersistentBFC;
 import com.openhtmltopdf.layout.Styleable;
-import com.openhtmltopdf.layout.TextSpacing;
-import com.openhtmltopdf.newtable.TableCellBox;
 import com.openhtmltopdf.newtable.TableRowBox;
 import com.openhtmltopdf.util.ThreadCtx;
 
@@ -2273,11 +2271,12 @@ public class BlockBox extends Box {
         int lineWidth = 0;
 
         InlineBox trimmableIB = null;
-        // The minimum is raised only for plain nowrap text whose maximum is exactly
-        // its laid-out line. A percentage indent can resolve to 0 here and not in layout.
-        boolean onlyNoWrapText = isCellOfOwnTable() && getPseudoElementOrClass() == null &&
-                !isInFirstLineOrLetterScope(c) && !isUnderMaxWidth() && !isInListItem() &&
-                textIndent == 0 && getStyle().hasAbsoluteUnit(CSSName.TEXT_INDENT);
+
+        // Adjacent nowrap boxes (direction runs, the text of inline elements, text
+        // split by comments) have no break opportunity between them, so together
+        // they are one unbreakable piece of the min-content width.
+        int noWrapRun = 0;
+        InlineBox noWrapRunEnd = null;
 
         for (Styleable child : _inlineContent) {
             if (child.getStyle().isAbsolute() || child.getStyle().isFixed() || child.getStyle().isRunning()) {
@@ -2286,7 +2285,9 @@ public class BlockBox extends Box {
 
             if (child.getStyle().isFloated() || child.getStyle().isInlineBlock() ||
                     child.getStyle().isInlineTable()) {
-                onlyNoWrapText = false;
+                childMinWidth = Math.max(childMinWidth, noWrapRunWidth(c, noWrapRun, noWrapRunEnd));
+                noWrapRun = 0;
+                noWrapRunEnd = null;
                 if (child.getStyle().isFloated() && child.getStyle().isCleared()) {
                     if (trimmableIB != null) {
                         lineWidth -= trimmableIB.getTrailingSpaceWidth(c);
@@ -2309,13 +2310,19 @@ public class BlockBox extends Box {
                 IdentValue whitespace = iB.getStyle().getWhitespace();
 
                 iB.calcMinMaxWidth(c, getContentWidth(), lineWidth == 0);
-                if (onlyNoWrapText && (whitespace != IdentValue.NOWRAP || iB.getElement() != null ||
-                        iB.getText().isEmpty() || hasUnevenSpacing(c, iB) || hasKerning(c, iB))) {
-                    onlyNoWrapText = false;
+
+                if (whitespace != IdentValue.NOWRAP) {
+                    childMinWidth = Math.max(childMinWidth, noWrapRunWidth(c, noWrapRun, noWrapRunEnd));
+                    noWrapRun = 0;
+                    noWrapRunEnd = null;
                 }
 
                 if (whitespace == IdentValue.NOWRAP) {
                     lineWidth += textIndent + iB.getMaxWidth();
+                    noWrapRun += textIndent + iB.getMaxWidth();
+                    if (!iB.getText().isEmpty()) {
+                        noWrapRunEnd = iB;
+                    }
                     if (iB.getMinWidth() > childMinWidth) {
                         childMinWidth = iB.getMinWidth();
                     }
@@ -2382,85 +2389,15 @@ public class BlockBox extends Box {
         if (lineWidth > childMaxWidth) {
             childMaxWidth = lineWidth;
         }
-        // Nowrap text cannot break, so its narrowest layout is its whole line, even
-        // when the bidi splitter has cut it into one box per direction run.
-        if (onlyNoWrapText && childMaxWidth > childMinWidth) {
-            childMinWidth = childMaxWidth;
-        }
+        childMinWidth = Math.max(childMinWidth, noWrapRunWidth(c, noWrapRun, noWrapRunEnd));
 
         _minWidth += childMinWidth;
         _maxWidth += childMaxWidth;
     }
 
-    /** Whether this is a cell the document wrote, in a table it wrote: generated tables size columns differently. */
-    private boolean isCellOfOwnTable() {
-        return this instanceof TableCellBox && !isAnonymous() &&
-                !((TableCellBox) this).getTable().isAnonymous();
-    }
-
-    /**
-     * Whether a ::first-line or ::first-letter style reaches this box, including one
-     * layout is applying now (columns lay out absolute boxes early).
-     */
-    private boolean isInFirstLineOrLetterScope(LayoutContext c) {
-        if (c.getFirstLinesTracker().hasStyles() || c.getFirstLettersTracker().hasStyles()) {
-            return true;
-        }
-        for (Box box = this; box != null; box = box.getContainingBlock()) {
-            if (box instanceof BlockBox) {
-                BlockBox block = (BlockBox) box;
-                if (block.getFirstLineStyle() != null || block.getFirstLetterStyle() != null) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /** Whether this box is in a list item, whose marker layout can place on its first line. */
-    private boolean isInListItem() {
-        for (Box box = getParent(); box != null; box = box.getParent()) {
-            if (box.getStyle() != null && box.getStyle().isListItem()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Whether this box or a block it sits in has a max-width, which caps the
-     * maximum but not the minimum.
-     */
-    private boolean isUnderMaxWidth() {
-        for (Box box = this; box != null; box = box.getContainingBlock()) {
-            if (box.getStyle() != null && !box.getStyle().isMaxWidthNone()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Whether the box's letter- or word-spacing is negative or a fraction of a dot. */
-    private static boolean hasUnevenSpacing(LayoutContext c, InlineBox iB) {
-        TextSpacing spacing = TextSpacing.from(iB.getStyle(), c);
-        return !isWholeAndNonNegative(spacing.getLetterSpacing()) ||
-                !isWholeAndNonNegative(spacing.getWordSpacing());
-    }
-
-    private static boolean isWholeAndNonNegative(float value) {
-        return value >= 0 && value == Math.rint(value);
-    }
-
-    private static boolean hasKerning(LayoutContext c, InlineBox iB) {
-        String text = iB.getText();
-        FSFont font = iB.getStyle().getFSFont(c);
-        for (int i = 1; i < text.length(); i++) {
-            if (c.getTextRenderer().getKerning(
-                    c.getFontContext(), font, text, i, iB.getTextDirection()) != 0f) {
-                return true;
-            }
-        }
-        return false;
+    /** The width of a run of nowrap boxes, less the space its last text may end in, which hangs. */
+    private static int noWrapRunWidth(LayoutContext c, int run, InlineBox runEnd) {
+        return runEnd != null ? run - runEnd.getTrailingSpaceWidth(c) : run;
     }
 
     public int getMaxWidth() {

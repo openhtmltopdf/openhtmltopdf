@@ -458,9 +458,9 @@ public class InlineBox implements Styleable {
         }
     }
 
-    private int getInlineMBP(LayoutContext c, int cbWidth) {
-        return getStyle().getMarginBorderPadding(c, cbWidth, CalculatedStyle.LEFT) +
-            getStyle().getMarginBorderPadding(c, cbWidth, CalculatedStyle.RIGHT);
+    private int getEdgeMBP(LayoutContext c, int cbWidth) {
+        return (isStartsHere() ? getStyle().getMarginBorderPadding(c, cbWidth, CalculatedStyle.LEFT) : 0) +
+            (isEndsHere() ? getStyle().getMarginBorderPadding(c, cbWidth, CalculatedStyle.RIGHT) : 0);
     }
 
     public void calcMinMaxWidth(LayoutContext c, int cbWidth, boolean trimLeadingSpace) {
@@ -468,7 +468,9 @@ public class InlineBox implements Styleable {
             IdentValue whitespace = getStyle().getWhitespace();
             if (whitespace == IdentValue.NOWRAP) {
                 String text = getText(trimLeadingSpace);
-                _minWidth = _maxWidth = getInlineMBP(c, cbWidth) + getTextWidth(c, text) +
+                // The element's left and right edges belong only to the boxes it starts and
+                // ends in, not to every direction run it is split into.
+                _minWidth = _maxWidth = getEdgeMBP(c, cbWidth) + getTextWidth(c, text) +
                         (int) TextSpacing.from(getStyle(), c).extra(text);
             } else if (whitespace == IdentValue.PRE) {
                 calcMaxWidthFromLineLength(c, cbWidth, false);

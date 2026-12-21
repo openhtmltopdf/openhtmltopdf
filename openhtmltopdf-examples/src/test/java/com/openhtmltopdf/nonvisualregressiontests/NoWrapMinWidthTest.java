@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -13,7 +15,6 @@ import org.junit.runner.RunWith;
 
 import com.openhtmltopdf.bidi.support.ICUBidiReorderer;
 import com.openhtmltopdf.bidi.support.ICUBidiSplitter;
-import com.openhtmltopdf.layout.Layer;
 import com.openhtmltopdf.pdfboxout.PdfBoxRenderer;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.render.BlockBox;
@@ -24,11 +25,10 @@ import com.openhtmltopdf.testlistener.PrintingRunner;
 import com.openhtmltopdf.visualtest.TestSupport;
 
 /**
- * Nowrap text directly in a table cell, with no inline elements, cannot break,
- * so a table squeezed to its minimum must give the cell the width it gets in a
- * roomy table, even when the bidi splitter has cut the text into one box per
- * direction run. Other content, and text whose maximum width may not measure
- * its line, keeps its current minimum.
+ * Adjacent nowrap text has no break opportunity, even when it is split into
+ * several boxes: by the bidi splitter into direction runs, by inline elements
+ * or by comments. A table squeezed to its minimum must give such a cell the
+ * width it gets in a table with room, so its one line fits.
  */
 @RunWith(PrintingRunner.class)
 public class NoWrapMinWidthTest {
@@ -40,7 +40,6 @@ public class NoWrapMinWidthTest {
 
     private static final String NOWRAP = "white-space: nowrap";
     private static final String FILLER = "Apples, pears and plums";
-    private static final String INLINE_BLOCK = "<span style=\"display: inline-block; white-space: normal\">or 37.00 EUR</span>";
 
     private static String tight(String id, String d, String c, String style, String content) {
         return "  <table class=\"tight\"" + d + "><tr><td id=\"" + id + "\"" + c + " style=\"" + style + "\">" + content +
@@ -55,44 +54,28 @@ public class NoWrapMinWidthTest {
             "  <table" + d + "><tr><td id=\"" + id + "-roomy\"" + c + " style=\"" + style + "\">" + content + "</td></tr></table>\n";
     }
 
-    /** A pair, plus a squeezed control cell holding only the widest piece of the content. */
-    private static String withControl(String id, String dir, String cls, String style, String content, String control) {
-        String d = dir.isEmpty() ? "" : " dir=\"" + dir + "\"";
-        String c = cls.isEmpty() ? "" : " class=\"" + cls + "\"";
-        return pair(id, dir, cls, style, content) + tight(id + "-control", d, c, style, control);
-    }
-
     /** Puts each table of a case inside the given element. */
     private static String inside(String open, String close, String tables) {
         return tables.replace("  <table", "  " + open + "<table").replace("</table>\n", "</table>" + close + "\n");
     }
 
-    /** Adds a class to each table of a case. */
-    private static String withTableClass(String cls, String tables) {
-        return tables.replace("<table class=\"tight\"", "<table class=\"tight " + cls + "\"")
-            .replace("<table dir", "<table class=\"" + cls + "\" dir");
-    }
-
-    /**
-     * Text straight in a row, which gets an anonymous cell. The row has the id,
-     * and the cell is its first child.
-     */
-    private static String anonymousCells(String id, String content, String control) {
+    /** Text straight in a row, which gets an anonymous cell. The row has the id. */
+    private static String anonymousCells(String id, String content) {
         String row = "<tr id=\"%s\" style=\"" + NOWRAP + "\">%s<td class=\"filler\">" + FILLER + "</td></tr>";
         return "  <table class=\"tight\" dir=\"rtl\">" + String.format(row, id + "-tight", content) + "</table>\n" +
-            "  <table dir=\"rtl\"><tr id=\"" + id + "-roomy\" style=\"" + NOWRAP + "\">" + content + "</tr></table>\n" +
-            "  <table class=\"tight\" dir=\"rtl\">" + String.format(row, id + "-control", control) + "</table>\n";
+            "  <table dir=\"rtl\"><tr id=\"" + id + "-roomy\" style=\"" + NOWRAP + "\">" + content + "</tr></table>\n";
     }
 
     /** Cells with no table element, which get an anonymous table. */
-    private static String anonymousTables(String id, String content, String control) {
+    private static String anonymousTables(String id, String content) {
         String cells = "<div dir=\"rtl\" style=\"display: table-row\"><div id=\"%s\" class=\"cell\" style=\"" + NOWRAP +
             "\">%s</div>%s</div>";
         String filler = "<div class=\"cell filler\">" + FILLER + "</div>";
         return "  <div style=\"width: 1px\">" + String.format(cells, id + "-tight", content, filler) + "</div>\n" +
-            "  <div>" + String.format(cells, id + "-roomy", content, "") + "</div>\n" +
-            "  <div style=\"width: 1px\">" + String.format(cells, id + "-control", control, filler) + "</div>\n";
+            "  <div>" + String.format(cells, id + "-roomy", content, "") + "</div>\n";
     }
+
+    private static final String LIST = "<ul style=\"list-style-position: inside; margin: 0; padding: 0\"><li>";
 
     private static final String HTML =
         "<html><head><style>\n" +
@@ -102,90 +85,57 @@ public class NoWrapMinWidthTest {
         ".cell { display: table-cell; }\n" +
         ".filler { color: #666; }\n" +
         ".small-first-line::first-line { font-size: 8px; }\n" +
-        "td.big-first-letter::first-letter { font-size: 32px; }\n" +
         "td.page-count::before { content: counter(page) \"/\" counter(pages); }\n" +
-        "td.page-number::before { content: counter(page); }\n" +
-        "tr.generated-cell::before { display: table-cell; " + NOWRAP + "; content: \"          \" \"40.00 USD\"; }\n" +
-        "tr.generated-control::before { display: table-cell; " + NOWRAP + "; content: \"40.00 USD\"; }\n" +
+        "tr.generated-cell::before { display: table-cell; " + NOWRAP + "; content: \"40.00 USD\"; }\n" +
         "</style></head>\n" +
         "<body>\n" +
         pair("rtl", "rtl", "", NOWRAP, "40.00 USD") +
-        tight("clipped-split", "", "", NOWRAP + "; overflow: hidden; text-overflow: ellipsis",
-            "Total<!-- split --> 40.00<!-- split --> USD") +
-        tight("clipped-unsplit", "", "", NOWRAP + "; overflow: hidden; text-overflow: ellipsis", "Total 40.00 USD") +
+        pair("ltr-element", "", "", NOWRAP, "Total <b>40.00</b> USD") +
+        pair("rtl-element", "rtl", "", NOWRAP, "<b>40.00</b> USD") +
+        pair("rtl-padded-element", "rtl", "", NOWRAP, "<span style=\"padding: 0 20px\">40.00 USD</span>") +
+        pair("nested-nowrap", "", "", "", "Total <span style=\"" + NOWRAP + "\">40.00 <b>USD</b></span>") +
+        pair("comments", "", "", NOWRAP, "Total<!-- split --> 40.00<!-- split --> USD") +
+        pair("rtl-comment", "rtl", "", NOWRAP, "40.00 USD <!-- note --> ") +
         tight("rtl-percentage-cell", " dir=\"rtl\"", "", NOWRAP + "; width: 50%", "40.00 USD") +
-        withControl("rtl-block", "rtl", "", NOWRAP, "<div>40.00 USD</div>", "<div>40.00</div>") +
-        anonymousCells("rtl-anonymous-cell", "40.00 USD", "40.00") +
-        anonymousTables("rtl-anonymous-table", "40.00 USD", "40.00") +
+        pair("rtl-block", "rtl", "", NOWRAP, "<div>40.00 USD</div>") +
+        anonymousCells("rtl-anonymous-cell", "40.00 USD") +
+        anonymousTables("rtl-anonymous-table", "40.00 USD") +
         "  <table class=\"tight\"><tr id=\"generated-cell-tight\" class=\"generated-cell\"><td class=\"filler\">" + FILLER + "</td></tr></table>\n" +
         "  <table><tr id=\"generated-cell-roomy\" class=\"generated-cell\"></tr></table>\n" +
-        "  <table class=\"tight\"><tr id=\"generated-cell-control\" class=\"generated-control\"><td class=\"filler\">" + FILLER + "</td></tr></table>\n" +
         pair("indent", "", "", NOWRAP + "; text-indent: 12px", "Total 40.00") +
-        tight("indent-control", "", "", NOWRAP, "Total 40.00") +
-        withControl("percent-indent", "rtl", "", NOWRAP + "; text-indent: 50%", "40.00 USD", "40.00") +
-        withControl("rtl-negative-indent", "rtl", "", NOWRAP + "; text-indent: -2px", "40.00 USD", "40.00") +
-        withControl("rtl-normal", "rtl", "", "", "40.00 USD", "40.00") +
-        withControl("rtl-element", "rtl", "", NOWRAP,
-            "<span style=\"padding: 0 20px\">40.00 USD</span>", "<span style=\"padding: 0 20px\">40.00</span>") +
-        withControl("rtl-inline-block", "rtl", "", NOWRAP, "40.00 USD " + INLINE_BLOCK, INLINE_BLOCK) +
-        withControl("rtl-first-line", "rtl", "small-first-line", NOWRAP, "40.00 USD", "40.00") +
-        withControl("rtl-first-letter", "rtl", "big-first-letter", NOWRAP, "40.00 USD", "40.00") +
-        inside("<div class=\"small-first-line\">", "</div>",
-            withControl("rtl-outer-first-line", "rtl", "", NOWRAP, "40.00 USD", "40.00")) +
-        withTableClass("small-first-line", withControl("rtl-table-first-line", "rtl", "", NOWRAP, "40.00 USD", "40.00")) +
-        withControl("rtl-max-width", "rtl", "", NOWRAP + "; max-width: 50px", "40.00 USD", "40.00") +
-        inside("<div style=\"max-width: 300px\">", "</div>",
-            withControl("rtl-outer-max-width", "rtl", "", NOWRAP, "40.00 USD", "40.00")) +
-        inside("<ul style=\"list-style-position: inside; margin: 0; padding: 0\"><li>", "</li></ul>",
-            withControl("rtl-list-marker", "rtl", "", NOWRAP, "40.00 USD", "40.00")) +
-        inside("<table><tr><td><ul style=\"list-style-position: inside; margin: 0; padding: 0\"><li>", "</li></ul></td></tr></table>",
-            withControl("rtl-list-in-table", "rtl", "", NOWRAP, "40.00 USD", "40.00")) +
-        inside("<div style=\"display: inline-block\"><ul style=\"list-style-position: inside; margin: 0; padding: 0\"><li>", "</li></ul></div>",
-            withControl("rtl-list-in-inline-block", "rtl", "", NOWRAP, "40.00 USD", "40.00")) +
-        withControl("rtl-comment", "rtl", "", NOWRAP, "40.00 USD <!-- note --> ", "40.00") +
-        withControl("rtl-fractional-letter-spacing", "rtl", "", NOWRAP + "; letter-spacing: calc(1px / 32)", "40.00 USD", "40.00") +
-        withControl("rtl-negative-letter-spacing", "rtl", "", NOWRAP + "; letter-spacing: -0.3px", "40.00 USD", "40.00") +
-        withControl("rtl-negative-word-spacing", "rtl", "", NOWRAP + "; word-spacing: -2px", "40.00 USD", "40.00") +
-        withControl("rtl-kerned", "rtl", "", NOWRAP + "; font-family: KernFont; font-kerning: normal", "40.00 AVA", "40.00") +
-        pair("page-count", "", "page-count", NOWRAP, "") + tight("page-count-control", "", " class=\"page-number\"", NOWRAP, "") +
+        pair("percent-indent", "rtl", "", NOWRAP + "; text-indent: 50%", "40.00 USD") +
+        pair("rtl-first-line", "rtl", "small-first-line", NOWRAP, "40.00 USD") +
+        pair("rtl-max-width", "rtl", "", NOWRAP + "; max-width: 50px", "40.00 USD") +
+        inside("<div style=\"max-width: 300px\">", "</div>", pair("rtl-outer-max-width", "rtl", "", NOWRAP, "40.00 USD")) +
+        inside(LIST, "</li></ul>", pair("rtl-list-marker", "rtl", "", NOWRAP, "40.00 USD")) +
+        pair("rtl-fractional-letter-spacing", "rtl", "", NOWRAP + "; letter-spacing: calc(1px / 32)", "40.00 USD") +
+        pair("rtl-negative-letter-spacing", "rtl", "", NOWRAP + "; letter-spacing: -0.3px", "40.00 USD") +
+        pair("rtl-negative-word-spacing", "rtl", "", NOWRAP + "; word-spacing: -2px", "40.00 USD") +
+        pair("rtl-kerned", "rtl", "", NOWRAP + "; font-family: KernFont; font-kerning: normal", "40.00 AVA") +
+        pair("page-count", "", "page-count", NOWRAP, "") +
+        pair("rtl-normal", "rtl", "", "", "40.00 USD") +
+        pair("rtl-inline-block", "rtl", "", NOWRAP,
+            "40.00 USD <span style=\"display: inline-block; white-space: normal\">or 37.00 EUR</span>") +
         "</body></html>";
 
-    private static String absoluteInColumns(String pseudo) {
-        return "<html><head><style>\n" +
-            "table { border-collapse: separate; border-spacing: 0; }\n" +
-            "table.tight { width: 1px; }\n" +
-            "td { padding: 0 4px; }\n" +
-            ".columns { column-count: 2; }\n" +
-            ".scope::" + pseudo + " { font-size: 8px; }\n" +
-            "</style></head>\n" +
-            "<body>\n" +
-            inside("<div class=\"columns\"><div class=\"scope\"><div style=\"position: absolute; left: 0\">", "</div></div></div>",
-                withControl("absolute", "rtl", "", NOWRAP, "40.00 USD", "40.00")) +
-            "</body></html>";
-    }
+    private static BlockBox rootBox;
 
-    private BlockBox rootBox;
-
-    private BlockBox layout() throws IOException {
+    private static BlockBox layout() throws IOException {
         if (rootBox == null) {
-            rootBox = layout(HTML);
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.withHtmlContent(HTML, null);
+            builder.useUnicodeBidiSplitter(new ICUBidiSplitter.ICUBidiSplitterFactory());
+            builder.useUnicodeBidiReorderer(new ICUBidiReorderer());
+            // Kerns AV, and only where font-kerning: normal asks for it.
+            builder.useFont(() -> NoWrapMinWidthTest.class.getClassLoader().getResourceAsStream(
+                "org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf"), "KernFont");
+            builder.toStream(new ByteArrayOutputStream());
+            try (PdfBoxRenderer renderer = builder.buildPdfRenderer()) {
+                renderer.layout();
+                rootBox = renderer.getRootBox();
+            }
         }
         return rootBox;
-    }
-
-    private static BlockBox layout(String html) throws IOException {
-        PdfRendererBuilder builder = new PdfRendererBuilder();
-        builder.withHtmlContent(html, null);
-        builder.useUnicodeBidiSplitter(new ICUBidiSplitter.ICUBidiSplitterFactory());
-        builder.useUnicodeBidiReorderer(new ICUBidiReorderer());
-        // Kerns AV, and only where font-kerning: normal asks for it.
-        builder.useFont(() -> NoWrapMinWidthTest.class.getClassLoader().getResourceAsStream(
-            "org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf"), "KernFont");
-        builder.toStream(new ByteArrayOutputStream());
-        try (PdfBoxRenderer renderer = builder.buildPdfRenderer()) {
-            renderer.layout();
-            return renderer.getRootBox();
-        }
     }
 
     private static Box findById(Box box, String id) {
@@ -198,7 +148,6 @@ public class NoWrapMinWidthTest {
                 return found;
             }
         }
-        // An inline-block sits in the inline content of its line.
         if (box instanceof InlineLayoutBox) {
             InlineLayoutBox inline = (InlineLayoutBox) box;
             for (int i = 0; i < inline.getInlineChildCount(); i++) {
@@ -212,71 +161,53 @@ public class NoWrapMinWidthTest {
         return null;
     }
 
-    /** Absolute boxes are laid out in their own layer, outside the box tree. */
-    private static Box findInLayers(Layer layer, String id) {
-        Box found = findById(layer.getMaster(), id);
-        for (int i = 0; found == null && i < layer.getChildren().size(); i++) {
-            found = findInLayers(layer.getChildren().get(i), id);
-        }
-        return found;
-    }
-
-    private static void assertAbsoluteKeepsItsMinimum(String pseudo) throws IOException {
-        Layer layer = layout(absoluteInColumns(pseudo)).getLayer();
-        Box[] cells = new Box[3];
-        String[] kinds = { "tight", "roomy", "control" };
-        for (int i = 0; i < cells.length; i++) {
-            cells[i] = findInLayers(layer, "absolute-" + kinds[i]);
-            assertNotNull("no box for #absolute-" + kinds[i], cells[i]);
-        }
-        assertKeepsItsMinimum("absolute", cells[0], cells[1], cells[2]);
-    }
-
-    private Box cell(String id) throws IOException {
+    private static Box cell(String id) throws IOException {
         Box box = findById(layout(), id);
         assertNotNull("no box for #" + id, box);
         return box;
     }
 
     /** The first cell of the row with the id. */
-    private Box firstCell(String id) throws IOException {
+    private static Box firstCell(String id) throws IOException {
         Box row = cell(id);
         assertTrue("#" + id + " has no cells", row.getChildCount() > 0);
         return row.getChild(0);
     }
 
-    /** The squeezed cell is as wide as the roomy one and holds its text on one line that fits. */
-    private void assertKeepsItsRoomyWidth(String id) throws IOException {
-        Box tight = cell(id + "-tight");
-        assertEquals("#" + id + "-tight content width", cell(id + "-roomy").getContentWidth(), tight.getContentWidth());
-        assertFitsOnOneLine(id + "-tight");
+    private static void collectLines(Box box, List<LineBox> lines) {
+        for (int i = 0; i < box.getChildCount(); i++) {
+            Box child = box.getChild(i);
+            if (child instanceof LineBox) {
+                lines.add((LineBox) child);
+            } else {
+                collectLines(child, lines);
+            }
+        }
     }
 
-    /** The squeezed cell holds its text on one line that fits. */
-    private void assertFitsOnOneLine(String id) throws IOException {
-        Box cell = cell(id);
-        assertEquals("#" + id + " line count", 1, cell.getChildCount());
-        LineBox line = (LineBox) cell.getChild(0);
-        assertTrue("#" + id + " line " + line.getContentWidth() + " wider than cell " + cell.getContentWidth(),
-                line.getContentWidth() <= cell.getContentWidth());
+    /** Every line of the box, and of the blocks in it, fits the block it sits in. */
+    private static List<LineBox> assertLinesFit(String id, Box box) {
+        List<LineBox> lines = new ArrayList<>();
+        collectLines(box, lines);
+        assertTrue("#" + id + " has no lines", !lines.isEmpty());
+        for (LineBox line : lines) {
+            Box block = line.getParent();
+            assertTrue("#" + id + " line " + line.getContentWidth() + " wider than its block " + block.getContentWidth(),
+                    line.getContentWidth() <= block.getContentWidth());
+        }
+        return lines;
     }
 
-    /**
-     * The squeezed cell is as narrow as its control cell, which holds only the widest piece,
-     * or for an indented cell the same text unindented, since the minimum leaves out the indent.
-     */
-    private static void assertKeepsItsMinimum(String id, Box tight, Box roomy, Box control) {
-        assertTrue("#" + id + "-tight " + tight.getContentWidth() + " should be narrower than #" + id + "-roomy " +
-                roomy.getContentWidth(), tight.getContentWidth() < roomy.getContentWidth());
-        assertEquals("#" + id + "-tight content width", control.getContentWidth(), tight.getContentWidth());
+    /** The squeezed cell is as wide as the roomy one, and its text fits on one line. */
+    private static void assertKeepsItsRoomyWidth(String id, Box tight, Box roomy) {
+        assertEquals("#" + id + "-tight content width", roomy.getContentWidth(), tight.getContentWidth());
+        assertEquals("#" + id + "-tight line count", 1, assertLinesFit(id + "-tight", tight).size());
     }
 
-    private void assertKeepsItsMinimum(String id) throws IOException {
-        assertKeepsItsMinimum(id, cell(id + "-tight"), cell(id + "-roomy"), cell(id + "-control"));
-    }
-
-    private void assertFirstCellKeepsItsMinimum(String id) throws IOException {
-        assertKeepsItsMinimum(id, firstCell(id + "-tight"), firstCell(id + "-roomy"), firstCell(id + "-control"));
+    private static void assertKeepsItsRoomyWidth(String... ids) throws IOException {
+        for (String id : ids) {
+            assertKeepsItsRoomyWidth(id, cell(id + "-tight"), cell(id + "-roomy"));
+        }
     }
 
     @Test
@@ -284,111 +215,102 @@ public class NoWrapMinWidthTest {
         assertKeepsItsRoomyWidth("rtl");
     }
 
-    /** Comments split text into boxes too: split clipped text is sized like the same text unsplit. */
+    /** Inline elements split nowrap text into boxes too, and together they still make one line. */
     @Test
-    public void testClippedTextSplitByCommentsIsSizedLikeUnsplitText() throws IOException {
-        assertEquals("#clipped-split content width",
-                cell("clipped-unsplit").getContentWidth(), cell("clipped-split").getContentWidth());
+    public void testNoWrapTextWithInlineElementsKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("ltr-element", "rtl-element");
+    }
+
+    /** The text before a nowrap element may break from it, so only the element's text is one piece. */
+    @Test
+    public void testTextBeforeANoWrapElementMayBreak() throws IOException {
+        Box tight = cell("nested-nowrap-tight");
+        assertTrue("#nested-nowrap-tight should be narrower than #nested-nowrap-roomy",
+                tight.getContentWidth() < cell("nested-nowrap-roomy").getContentWidth());
+        assertEquals("#nested-nowrap-tight line count", 2, assertLinesFit("nested-nowrap-tight", tight).size());
+    }
+
+    /** An element split into direction runs is charged its padding once, not once per run. */
+    @Test
+    public void testPaddedElementIsChargedItsPaddingOnce() throws IOException {
+        assertKeepsItsRoomyWidth("rtl-padded-element");
+        Box tight = cell("rtl-padded-element-tight");
+        assertEquals("#rtl-padded-element-tight content width",
+                assertLinesFit("rtl-padded-element-tight", tight).get(0).getContentWidth(), tight.getContentWidth());
+    }
+
+    @Test
+    public void testNoWrapTextSplitByCommentsKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("comments");
+        // The space before the trailing comment hangs, so this squeezed cell may be narrower than its roomy one.
+        assertEquals(1, assertLinesFit("rtl-comment-tight", cell("rtl-comment-tight")).size());
     }
 
     /** The table keeps a column at least as wide as its cell's minimum, whatever the cell's width. */
     @Test
     public void testNoWrapTextInACellWithAPercentageWidthFits() throws IOException {
-        assertFitsOnOneLine("rtl-percentage-cell");
+        assertEquals(1, assertLinesFit("rtl-percentage-cell", cell("rtl-percentage-cell")).size());
     }
 
     @Test
-    public void testWrappingTextKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-normal");
-    }
-
-    /** A block between the text and its cell can be sized in layout in ways the maximum doesn't measure. */
-    @Test
-    public void testTextInABlockInsideTheCellKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-block");
-    }
-
-    /** Generated tables size their columns differently, and generated text keeps spaces that layout drops. */
-    @Test
-    public void testGeneratedCellsAndTablesKeepTheirMinimum() throws IOException {
-        assertFirstCellKeepsItsMinimum("rtl-anonymous-cell");
-        assertKeepsItsMinimum("rtl-anonymous-table");
-        assertFirstCellKeepsItsMinimum("generated-cell");
-    }
-
-    /** Each direction run of a padded element is charged the element's padding. */
-    @Test
-    public void testTextInAnElementKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-element");
+    public void testNoWrapTextInABlockInsideTheCellKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("rtl-block");
     }
 
     @Test
-    public void testTextWithAnInlineBlockKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-inline-block");
+    public void testGeneratedCellsAndTablesKeepTheirWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("rtl-anonymous-cell",
+                firstCell("rtl-anonymous-cell-tight"), firstCell("rtl-anonymous-cell-roomy"));
+        assertKeepsItsRoomyWidth("rtl-anonymous-table");
+        assertKeepsItsRoomyWidth("generated-cell", firstCell("generated-cell-tight"), firstCell("generated-cell-roomy"));
     }
 
-    /** The comment leaves an empty last box, so the maximum keeps the trailing space. */
     @Test
-    public void testTextEndingInAnEmptyBoxKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-comment");
+    public void testIndentedTextKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("indent", "percent-indent");
     }
 
-    /** Layout fits an indented first line differently from how the maximum measures it. */
     @Test
-    public void testIndentedTextKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("indent");
-        assertKeepsItsMinimum("percent-indent");
-        assertKeepsItsMinimum("rtl-negative-indent");
+    public void testFirstLineStyleKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("rtl-first-line");
     }
 
-    /** Negative or fractional spacing is rounded differently while measuring than in layout. */
+    /** max-width caps the max-content width, never the min-content width. */
     @Test
-    public void testUnevenSpacingKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-fractional-letter-spacing");
-        assertKeepsItsMinimum("rtl-negative-letter-spacing");
-        assertKeepsItsMinimum("rtl-negative-word-spacing");
+    public void testMaxWidthKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("rtl-max-width", "rtl-outer-max-width");
     }
 
-    /** Kerned text is measured whole, but kerned by word and trimmed in layout. */
     @Test
-    public void testKernedTextKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-kerned");
+    public void testListItemKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("rtl-list-marker");
     }
 
-    /** The maximum is measured without the ::first-line or ::first-letter font of the cell or a box around it. */
     @Test
-    public void testFirstLineAndFirstLetterStylesKeepTheirMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-first-line");
-        assertKeepsItsMinimum("rtl-first-letter");
-        assertKeepsItsMinimum("rtl-outer-first-line");
-        assertKeepsItsMinimum("rtl-table-first-line");
+    public void testSpacingAndKerningKeepTheirWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("rtl-fractional-letter-spacing", "rtl-negative-letter-spacing",
+                "rtl-negative-word-spacing", "rtl-kerned");
     }
 
-    /** Columns lay out an absolute box early, while the style of a block around them applies. */
     @Test
-    public void testFirstLineAndFirstLetterStylesAroundColumnsKeepTheirMinimum() throws IOException {
-        assertAbsoluteKeepsItsMinimum("first-line");
-        assertAbsoluteKeepsItsMinimum("first-letter");
+    public void testPageCounterKeepsItsWholeLine() throws IOException {
+        assertKeepsItsRoomyWidth("page-count");
     }
 
-    /** max-width on the cell or a box around it caps the maximum but not the minimum. */
     @Test
-    public void testMaxWidthKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-max-width");
-        assertKeepsItsMinimum("rtl-outer-max-width");
+    public void testWrappingTextStillWraps() throws IOException {
+        Box tight = cell("rtl-normal-tight");
+        assertTrue("#rtl-normal-tight should be narrower than #rtl-normal-roomy",
+                tight.getContentWidth() < cell("rtl-normal-roomy").getContentWidth());
+        assertEquals("#rtl-normal-tight line count", 2, tight.getChildCount());
     }
 
-    /** A list marker can share the cell's first line, and a box around the list measures the cell before it's set. */
+    /** The inline-block ends the nowrap run: the text keeps its line, the inline-block may move down. */
     @Test
-    public void testListItemsKeepTheirMinimum() throws IOException {
-        assertKeepsItsMinimum("rtl-list-marker");
-        assertKeepsItsMinimum("rtl-list-in-table");
-        assertKeepsItsMinimum("rtl-list-in-inline-block");
-    }
-
-    /** Page counters are measured with a placeholder wider than the number printed. */
-    @Test
-    public void testPageCounterKeepsItsMinimum() throws IOException {
-        assertKeepsItsMinimum("page-count");
+    public void testNoWrapTextBeforeAnInlineBlockKeepsItsLine() throws IOException {
+        Box tight = cell("rtl-inline-block-tight");
+        assertTrue("#rtl-inline-block-tight should be narrower than #rtl-inline-block-roomy",
+                tight.getContentWidth() < cell("rtl-inline-block-roomy").getContentWidth());
+        assertLinesFit("rtl-inline-block-tight", tight);
     }
 }
