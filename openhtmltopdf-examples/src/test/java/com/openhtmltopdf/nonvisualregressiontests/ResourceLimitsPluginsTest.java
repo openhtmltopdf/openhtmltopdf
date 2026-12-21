@@ -10,14 +10,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.lang.reflect.Proxy;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.GZIPOutputStream;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.cos.COSName;
@@ -33,15 +37,19 @@ import org.junit.runner.RunWith;
 
 import com.openhtmltopdf.extend.FSStream;
 import com.openhtmltopdf.extend.FSStreamFactory;
+import com.openhtmltopdf.extend.UserAgentCallback;
 import com.openhtmltopdf.java2d.api.BufferedImagePageProcessor;
 import com.openhtmltopdf.java2d.api.Java2DRendererBuilder;
 import com.openhtmltopdf.latexsupport.LaTeXDOMMutator;
 import com.openhtmltopdf.objects.StandardObjectDrawerFactory;
 import com.openhtmltopdf.objects.zxing.ZXingObjectDrawer;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
+import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
+import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.svgsupport.BatikSVGDrawer;
 import com.openhtmltopdf.svgsupport.BatikSVGDrawer.SvgScriptMode;
+import com.openhtmltopdf.svgsupport.SVGImageExtension;
 import com.openhtmltopdf.swing.NaiveUserAgent;
 import com.openhtmltopdf.testlistener.PrintingRunner;
 
@@ -259,6 +267,220 @@ public class ResourceLimitsPluginsTest {
 
         try (PDDocument doc = Loader.loadPDF(svgPdf(svg))) {
             assertEquals(1, doc.getNumberOfPages());
+        }
+    }
+
+    /**
+     * Batik loads the images of an SVG 1.2 multiImage while painting, after the
+     * resource loader of the SVG had been put away, so a stylesheet such an image
+     * imports was fetched directly, without the access control.
+     */
+    @Test(timeout = 30_000)
+    public void testSvgResourcesLoadedWhilePainting() throws IOException {
+        try (LocalServer server = new LocalServer()) {
+            String base = "http://127.0.0.1:" + server.port() + "/";
+            String inner = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'>" +
+                "<style type='text/css'>@import url(" + base + "a.css);</style><rect width='10' height='10'/></svg>";
+            String multi = "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' version='1.2' width='100' height='100'>" +
+                "<multiImage x='0' y='0' width='50' height='50'><subImageRef xlink:href='" + svgData(inner) + "'/></multiImage></svg>";
+            String html = "<html><body>" + SVG_START +
+                "<image x='0' y='0' width='100' height='100' xlink:href='" + svgData(multi) + "'/></svg></body></html>";
+
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.withHtmlContent(html, null);
+            builder.useSVGDrawer(new BatikSVGDrawer(SvgScriptMode.SECURE, new HashSet<>(Arrays.asList("http", "data"))));
+            builder.useExternalResourceAccessControl((uri, type) -> uri.startsWith("data:"), ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
+            builder.toStream(new ByteArrayOutputStream());
+            builder.run();
+
+            assertEquals("no connection was made", 0, server.connections());
+        }
+    }
+
+    /**
+     * Raster images in an SVG were decoded whatever their size; now the image pixel
+     * limit of the render applies to them, loaded or inline.
+     */
+    @Test(timeout = 30_000)
+    public void testSvgRasterImagePixelLimit() throws IOException {
+        String svg = SVG_START +
+            "<image xlink:href='mem:a.png' x='0' y='0' width='50' height='50'/>" +
+            "<image xlink:href='data:image/png;base64," + Base64.getEncoder().encodeToString(RED_PNG) + "' x='50' y='0' width='50' height='50'/></svg>";
+        FSStreamFactory memory = url -> new BytesStream(RED_PNG);
+
+        // 8x8 pixels.
+        BufferedImage allowed = svgImage(svg, memory, RenderLimits.DEFAULT.withMaxImagePixels(64), null);
+        assertEquals("the image is drawn", 0xff0000, allowed.getRGB(20, 20) & 0xffffff);
+        assertEquals("the image is drawn", 0xff0000, allowed.getRGB(75, 20) & 0xffffff);
+
+        BufferedImage refused = svgImage(svg, memory, RenderLimits.DEFAULT.withMaxImagePixels(63), null);
+        assertTrue("the image is not drawn", (refused.getRGB(20, 20) & 0xffffff) != 0xff0000);
+        assertTrue("the image is not drawn", (refused.getRGB(75, 20) & 0xffffff) != 0xff0000);
+    }
+
+    /**
+     * Compressed SVG images were inflated without limit; now no further than the
+     * resource size limit.
+     */
+    @Test(timeout = 30_000)
+    public void testSvgCompressedResourcesInflationLimit() throws IOException {
+        StringBuilder padding = new StringBuilder();
+        for (int i = 0; i < 200_000; i++) {
+            padding.append(' ');
+        }
+        byte[] image = gzip("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><!--" + padding +
+            "--><rect width='10' height='10' fill='#00ff00'/></svg>");
+        String svg = SVG_START + "<image xlink:href='mem:a.svgz' x='0' y='0' width='50' height='50'/></svg>";
+        FSStreamFactory memory = url -> new BytesStream(image);
+
+        BufferedImage inflated = svgImage(svg, memory, RenderLimits.DEFAULT, null);
+        assertEquals("the image is drawn", 0x00ff00, inflated.getRGB(20, 20) & 0xffffff);
+
+        BufferedImage refused = svgImage(svg, memory, RenderLimits.DEFAULT.withMaxResourceSize(100_000), null);
+        assertTrue("the image is not drawn", (refused.getRGB(20, 20) & 0xffffff) != 0x00ff00);
+    }
+
+    /**
+     * An image that turned out to be an SVG was built although the access control was
+     * only asked for a raster image.
+     */
+    @Test(timeout = 30_000)
+    public void testSvgImageThatIsAnSvgIsCheckedAsOne() throws IOException {
+        String svg = SVG_START + "<image xlink:href='mem:a.png' x='0' y='0' width='50' height='50'/></svg>";
+        byte[] inner = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><rect width='10' height='10' fill='#00ff00'/></svg>"
+            .getBytes(StandardCharsets.UTF_8);
+        FSStreamFactory memory = url -> new BytesStream(inner);
+
+        BufferedImage allowed = svgImage(svg, memory, RenderLimits.DEFAULT, null);
+        assertEquals("the image is drawn", 0x00ff00, allowed.getRGB(20, 20) & 0xffffff);
+
+        BufferedImage refused = svgImage(svg, memory, RenderLimits.DEFAULT,
+            type -> type != ExternalResourceType.SVG_BINARY && type != ExternalResourceType.XML_SVG);
+        assertTrue("the image is not drawn", (refused.getRGB(20, 20) & 0xffffff) != 0x00ff00);
+    }
+
+    /**
+     * The <use> copy count missed references by xml:id, counted a later element with
+     * a repeated id where Batik takes the first, and did not follow references into
+     * other documents. Each made Batik build millions of copies.
+     */
+    @Test(timeout = 30_000)
+    public void testSvgUseCopiesByXmlIdDecoyAndOtherDocuments() throws IOException {
+        StringBuilder xmlId = new StringBuilder(SVG_START).append("<defs><rect xml:id='g0' width='5' height='5'/>");
+        StringBuilder decoy = new StringBuilder(SVG_START).append("<defs><rect id='g0' width='5' height='5'/>");
+        for (int i = 1; i <= 24; i++) {
+            xmlId.append("<g xml:id='g").append(i).append("'><use xlink:href='#g").append(i - 1)
+                 .append("'/><use xlink:href='#g").append(i - 1).append("'/></g>");
+            decoy.append("<g id='g").append(i).append("'><use xlink:href='#g").append(i - 1)
+                 .append("'/><use xlink:href='#g").append(i - 1).append("'/></g>");
+        }
+        xmlId.append("</defs><use xlink:href='#g24'/></svg>");
+        for (int i = 1; i <= 24; i++) {
+            decoy.append("<g id='g").append(i).append("'/>");
+        }
+        decoy.append("</defs><use xlink:href='#g24'/></svg>");
+
+        try (PDDocument doc = Loader.loadPDF(svgPdf(xmlId.toString()))) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
+        try (PDDocument doc = Loader.loadPDF(svgPdf(decoy.toString()))) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
+
+        // Each document uses the one before twice.
+        FSStreamFactory documents = url -> {
+            int n = Integer.parseInt(url.replaceAll(".*d(\\d+)\\.svg.*", "$1"));
+            String body = n == 0 ? "<rect id='g' width='5' height='5'/>" :
+                "<g id='g'><use xlink:href='mem:d" + (n - 1) + ".svg#g'/><use xlink:href='mem:d" + (n - 1) + ".svg#g'/></g>";
+            return new BytesStream((SVG_START + body + "</svg>").getBytes(StandardCharsets.UTF_8));
+        };
+        svgImage(SVG_START + "<use xlink:href='mem:d24.svg#g'/></svg>", documents, RenderLimits.DEFAULT, null);
+    }
+
+    /**
+     * Dashes were counted as one per pattern round, however many entries the pattern
+     * has, and not at all inside patterns that fill text or in images of filters.
+     */
+    @Test(timeout = 30_000)
+    public void testSvgDashesInLongPatternsAndPaintServers() throws IOException {
+        StringBuilder dashes = new StringBuilder();
+        // 2,000 entries of 0.001: 50,000 rounds but 50 million dashes.
+        for (int i = 0; i < 2000; i++) {
+            dashes.append("0.001 ");
+        }
+        String svg = SVG_START +
+            "<defs><pattern id='p' width='100' height='100' patternUnits='userSpaceOnUse'>" +
+            "<path d='M0 50 L100000 50' stroke='black' stroke-width='100' stroke-dasharray='0.0001'/></pattern>" +
+            "<path id='q' d='M0 50 L100000 50' stroke='black' stroke-width='4' stroke-dasharray='0.0001'/>" +
+            "<filter id='f' x='0' y='0' width='1' height='1'><feImage xlink:href='#q'/></filter></defs>" +
+            "<path d='M0 20 L100000 20' stroke='black' stroke-width='4' stroke-dasharray='" + dashes + "'/>" +
+            "<text x='0' y='80' font-size='40' fill='url(#p)'>W</text>" +
+            "<rect x='0' y='90' width='100' height='10' filter='url(#f)'/></svg>";
+
+        try (PDDocument doc = Loader.loadPDF(svgPdf(svg))) {
+            BufferedImage image = new PDFRenderer(doc).renderImageWithDPI(0, 96);
+            assertEquals("the stroke is drawn", 0, image.getRGB(50, 20) & 0xffffff);
+        }
+    }
+
+    /**
+     * file://host/path lost its scheme and was resolved against the base URL as a
+     * network path.
+     */
+    @Test
+    public void testSvgFileUriWithHostStaysFile() {
+        UserAgentCallback uac = (UserAgentCallback) Proxy.newProxyInstance(getClass().getClassLoader(),
+            new Class<?>[] { UserAgentCallback.class }, (proxy, method, args) ->
+                "resolveURI".equals(method.getName()) && args.length == 1
+                    ? new NaiveUserAgent.DefaultUriResolver().resolveURI("http://example.com/doc/", (String) args[0])
+                    : null);
+
+        assertEquals("file://host/a.svg", SVGImageExtension.resolveUri("file://host/a.svg", uac));
+        assertEquals("http://example.com/doc/a.svg", SVGImageExtension.resolveUri("file:a.svg", uac));
+    }
+
+    /**
+     * An SVG 1.2 element in an inline SVG threw out of the render.
+     */
+    @Test(timeout = 30_000)
+    public void testSvg12ElementDoesNotStopTheRender() throws IOException {
+        try (PDDocument doc = Loader.loadPDF(svgPdf(SVG_START + "<multiImage width='10' height='10'/></svg>"))) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
+    }
+
+    private static String svgData(String svg) {
+        return "data:image/svg+xml;base64," + Base64.getEncoder().encodeToString(svg.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static byte[] gzip(String text) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (GZIPOutputStream out = new GZIPOutputStream(bytes)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+        return bytes.toByteArray();
+    }
+
+    /**
+     * Renders an SVG with resources from the mem: protocol, under the given limits and
+     * with an access control allowing the resource types the filter accepts.
+     */
+    private static BufferedImage svgImage(String svg, FSStreamFactory memory, RenderLimits limits,
+            java.util.function.Predicate<ExternalResourceType> allowed) throws IOException {
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withHtmlContent("<html><head><style>@page { size: 100px 100px; margin: 0 } body { margin: 0 } svg { display: block }</style></head>" +
+            "<body>" + svg + "</body></html>", null);
+        builder.useSVGDrawer(new BatikSVGDrawer(SvgScriptMode.SECURE, new HashSet<>(Arrays.asList("mem", "data"))));
+        builder.useProtocolsStreamImplementation(memory, "mem");
+        builder.useRenderLimits(limits);
+        if (allowed != null) {
+            builder.useExternalResourceAccessControl((uri, type) -> allowed.test(type), ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
+        }
+        builder.toStream(os);
+        builder.run();
+        try (PDDocument doc = Loader.loadPDF(os.toByteArray())) {
+            return new PDFRenderer(doc).renderImageWithDPI(0, 96);
         }
     }
 

@@ -54,6 +54,8 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 	private UserAgentCallback userAgentCallback;
 	private Set<String> allowedProtocols;
 	private Object reuseKey;
+	// Routes the resources Batik loads, while building and while painting.
+	private BatikResourceLoader resourceLoader;
 
 	/**
 	 * @param box the box the SVG is drawn into, or null when the SVG is not tied to a box,
@@ -272,15 +274,17 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 			return;
 		}
 
-		// Batik loads external resources itself; route them through our user agent.
-		BatikResourceLoader previous = BatikResourceLoader.enter(new BatikResourceLoader(this.userAgent, this.userAgentCallback));
+		// Batik loads external resources itself; route them through our user agent. It
+		// also loads some while painting, eg. the images of an SVG 1.2 multiImage.
+		this.resourceLoader = new BatikResourceLoader(this.userAgent, this.userAgentCallback);
+		BatikResourceLoader previous = BatikResourceLoader.enter(this.resourceLoader);
 		try {
 			super.transcode(svg, uri, out);
+			SvgLimits.limitDashes(this.root);
 		} finally {
 			BatikResourceLoader.exit(previous);
 		}
 
-		SvgLimits.limitDashes(this.root);
 		paintGraphicsNode();
 	}
 
@@ -309,6 +313,15 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 		        new OutputDeviceGraphicsDrawer() {
 			@Override
 			public void render(Graphics2D graphics2D) {
+			    BatikResourceLoader previous = BatikResourceLoader.enter(PDFTranscoder.this.resourceLoader);
+			    try {
+			        paint(graphics2D);
+			    } finally {
+			        BatikResourceLoader.exit(previous);
+			    }
+			}
+
+			private void paint(Graphics2D graphics2D) {
 			    if (transformed2) {
 			        graphics2D.transform(scale2);
 			    }

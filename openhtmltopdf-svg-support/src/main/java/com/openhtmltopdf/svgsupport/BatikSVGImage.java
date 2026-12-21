@@ -12,6 +12,7 @@ import org.apache.batik.transcoder.SVGAbstractTranscoder;
 import org.apache.batik.transcoder.TranscoderException;
 import org.apache.batik.transcoder.TranscoderInput;
 import org.w3c.dom.DOMImplementation;
+import org.w3c.dom.DOMException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -458,7 +459,8 @@ public class BatikSVGImage implements SVGImage {
 
             TranscoderInput in = new TranscoderInput(newDocument);
             pdfTranscoder.transcode(in, null);
-        } catch (TranscoderException e) {
+        } catch (TranscoderException | DOMException e) {
+            // DOMException: an element the SVG document can not hold, eg. one of SVG 1.2.
             XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.EXCEPTION_SVG_COULD_NOT_DRAW, e);
         }
     }
