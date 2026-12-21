@@ -303,7 +303,10 @@ public class FlowingColumnContainerBox extends BlockBox {
         // FIXME: Don't sort if we have in order - common case.
         Collections.sort(store.breaks, 
                 Comparator.comparingInt(brk -> brk.box.getAbsY() + brk.box.getBorderBoxHeight(c)));
-        final Map<Box, List<BlockBox>> footnotes = findFootnotes(store.breaks);
+        // Columns nested in columns are laid out with pagination off, as part of the outer
+        // columns' one long column: the outer columns add the footnotes of both.
+        final Map<Box, List<BlockBox>> footnotes =
+                c.isPrint() ? findFootnotes(store.breaks) : Collections.<Box, List<BlockBox>>emptyMap();
         final boolean haveFootnotes = !footnotes.isEmpty();
 
         if (child.getHeight() <= colHeight && !haveFootnotes) {
