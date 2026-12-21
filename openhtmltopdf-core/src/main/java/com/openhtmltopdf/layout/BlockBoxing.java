@@ -136,45 +136,51 @@ public class BlockBoxing {
                     boolean tryToAvoidPageBreak = pageBreak && child.getStyle().isAvoidPageBreakInside();
                     boolean keepWithInline = child.isNeedsKeepWithInline(c);
 
-                    if (tryToAvoidPageBreak || needPageClear || keepWithInline) {
+                    // Each layout again counts against the run's retry budget (a page
+                    // clear has taken its retry above): retries of different kinds, nested
+                    // in each other, multiply.
+                    if (needPageClear || ((tryToAvoidPageBreak || keepWithInline) && c.takeLayoutRetry())) {
                         if (needPageClear) {
                             c.setPageClearRetryDepth(c.getPageClearRetryDepth() + 1);
                         }
 
-                        c.restoreStateForRelayout(savedChildLayoutState);
-                        child.resetForRelayout(c);
-
-                        // A plain page clear (the child itself is not avoiding a break) only
-                        // moves the child: lay it out in the same state as the first try, so
-                        // page-break-inside: avoid inside it still works. DENY is kept for
-                        // retries of the child's own avoid, to bound nested relayouts.
-                        boolean plainPageClear = needPageClear && !tryToAvoidPageBreak && !keepWithInline;
-                        c.setBlockBoxingState(plainPageClear
-                                ? (rootPageBreakInsideAvoid ? BlockBoxingState.ALLOW : enterState)
-                                : BlockBoxingState.DENY);
-                        // Our second attempt with page clear beforehand.
-                        layoutBlockChild(
-                                c, block, child, true, childOffset, pageCount, savedChildLayoutState);
-                        c.setBlockBoxingState(enterState);
-
-                        pageBreakAfterRetry = child.crossesPageBreak(c);
-
-                        if (tryToAvoidPageBreak && pageBreakAfterRetry && ! keepWithInline) {
+                        try {
                             c.restoreStateForRelayout(savedChildLayoutState);
                             child.resetForRelayout(c);
 
-                            // Our second attempt failed: the child does not fit on a page.
-                            // Lay it out again with page-break-inside: avoid allowed inside it.
-                            // Like Chrome, a block that avoids breaks starts on a new page
-                            // even when it does not fit there either.
-                            c.setBlockBoxingState(BlockBoxingState.ALLOW);
+                            // A plain page clear (the child itself is not avoiding a break) only
+                            // moves the child: lay it out in the same state as the first try, so
+                            // page-break-inside: avoid inside it still works. DENY is kept for
+                            // retries of the child's own avoid, to bound nested relayouts.
+                            boolean plainPageClear = needPageClear && !tryToAvoidPageBreak && !keepWithInline;
+                            c.setBlockBoxingState(plainPageClear
+                                    ? (rootPageBreakInsideAvoid ? BlockBoxingState.ALLOW : enterState)
+                                    : BlockBoxingState.DENY);
+                            // Our second attempt with page clear beforehand.
                             layoutBlockChild(
-                                    c, block, child, isMovedToNextPageWhenTooTall(block, child),
-                                    childOffset, pageCount, savedChildLayoutState);
-                        }
+                                    c, block, child, true, childOffset, pageCount, savedChildLayoutState);
+                            c.setBlockBoxingState(enterState);
 
-                        if (needPageClear) {
-                            c.setPageClearRetryDepth(c.getPageClearRetryDepth() - 1);
+                            pageBreakAfterRetry = child.crossesPageBreak(c);
+
+                            if (tryToAvoidPageBreak && pageBreakAfterRetry && ! keepWithInline &&
+                                c.takeLayoutRetry()) {
+                                c.restoreStateForRelayout(savedChildLayoutState);
+                                child.resetForRelayout(c);
+
+                                // Our second attempt failed: the child does not fit on a page.
+                                // Lay it out again with page-break-inside: avoid allowed inside it.
+                                // Like Chrome, a block that avoids breaks starts on a new page
+                                // even when it does not fit there either.
+                                c.setBlockBoxingState(BlockBoxingState.ALLOW);
+                                layoutBlockChild(
+                                        c, block, child, isMovedToNextPageWhenTooTall(block, child),
+                                        childOffset, pageCount, savedChildLayoutState);
+                            }
+                        } finally {
+                            if (needPageClear) {
+                                c.setPageClearRetryDepth(c.getPageClearRetryDepth() - 1);
+                            }
                         }
 
                         if (pageBreakAfterRetry) {
@@ -274,7 +280,8 @@ public class BlockBoxing {
                 int runStart = relayoutDataList.getRunStart(runEnd);
                 int newChildOffset;
 
-                if ( isPageBreakBetweenChildBoxes(relayoutDataList, runStart, runEnd, c, block) ) {
+                if ( isPageBreakBetweenChildBoxes(relayoutDataList, runStart, runEnd, c, block) &&
+                     c.takeLayoutRetry() ) {
                     c.setInAvoidRunRelayout(true);
                     try {
                         block.resetChildren(c, runStart, offset);
@@ -283,7 +290,8 @@ public class BlockBoxing {
                                 c, localChildren, block,
                                 relayoutDataList, runStart, offset, true);
 
-                        if ( isPageBreakBetweenChildBoxes(relayoutDataList, runStart, runEnd, c, block) ) {
+                        if ( isPageBreakBetweenChildBoxes(relayoutDataList, runStart, runEnd, c, block) &&
+                             c.takeLayoutRetry() ) {
                             block.resetChildren(c, runStart, offset);
                             newChildOffset = relayoutRun(
                                     c, localChildren, block,
@@ -373,26 +381,31 @@ public class BlockBoxing {
                 c.setMayCheckKeepTogether(false);
             }
 
-            layoutBlockChild(
-                    c, block, child, false, childOffset, NO_PAGE_TRIM, restoredChildLayoutState);
+            try {
+                layoutBlockChild(
+                        c, block, child, false, childOffset, NO_PAGE_TRIM, restoredChildLayoutState);
+            } finally {
+                if (mayCheckKeepTogether) {
+                    c.setMayCheckKeepTogether(true);
+                }
+            }
 
             if (mayCheckKeepTogether) {
-                c.setMayCheckKeepTogether(true);
-
                 boolean tryToAvoidPageBreak =
                     child.getStyle().isAvoidPageBreakInside() && child.crossesPageBreak(c);
 
                 boolean needPageClear = child.isNeedPageClear();
                 boolean keepWithInline = child.isNeedsKeepWithInline(c);
 
-                if (tryToAvoidPageBreak || needPageClear || keepWithInline) {
+                if ((tryToAvoidPageBreak || needPageClear || keepWithInline) && c.takeLayoutRetry()) {
                     c.restoreStateForRelayout(restoredChildLayoutState);
                     child.resetForRelayout(c);
 
                     layoutBlockChild(
                             c, block, child, true, childOffset, pageCount, restoredChildLayoutState);
 
-                    if (tryToAvoidPageBreak && child.crossesPageBreak(c) && ! keepWithInline) {
+                    if (tryToAvoidPageBreak && child.crossesPageBreak(c) && ! keepWithInline &&
+                        c.takeLayoutRetry()) {
                         c.restoreStateForRelayout(restoredChildLayoutState);
                         child.resetForRelayout(c);
 
@@ -480,12 +493,15 @@ public class BlockBoxing {
         // their own line again: their relayouts would multiply with the nesting depth.
         BreakAtLineContext bContext =
                 c.getBreakAtLineContext() == null ? child.calcBreakAtLineContext(c) : null;
-        if (bContext != null) {
+        if (bContext != null && c.takeLayoutRetry()) {
             c.setBreakAtLineContext(bContext);
-            c.restoreStateForRelayout(layoutState);
-            child.resetForRelayout(c);
-            layoutBlockChild0(c, parent, child, needPageClear, childOffset, trimmedPageCount);
-            c.setBreakAtLineContext(null);
+            try {
+                c.restoreStateForRelayout(layoutState);
+                child.resetForRelayout(c);
+                layoutBlockChild0(c, parent, child, needPageClear, childOffset, trimmedPageCount);
+            } finally {
+                c.setBreakAtLineContext(null);
+            }
         }
     }
 

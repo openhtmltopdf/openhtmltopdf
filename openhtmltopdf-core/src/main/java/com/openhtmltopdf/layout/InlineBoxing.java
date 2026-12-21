@@ -344,8 +344,9 @@ public class InlineBoxing {
                        contentStart, openInlineBoxes, iBMap, minimumLineHeight, markerData, pendingFloats,
                        hasFirstLinePEs, lineOffset);
 
-               if (c.isLayingOutOnce()) {
-                   // Nested in a float or inline-block laid out again: keep this layout.
+               if (c.isLayingOutOnce() || !c.takeLayoutRetry()) {
+                   // Nested in a float or inline-block laid out again, or out of the
+                   // run's retry budget: keep this layout.
                    c.countSkippedRelayout();
                } else {
                    // Floats and inline-blocks nested inside are laid out once: laying

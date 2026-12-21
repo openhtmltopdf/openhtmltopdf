@@ -510,6 +510,7 @@ public class FlowingColumnContainerBox extends BlockBox {
 
     @Override
     public void layout(LayoutContext c, int contentStart) {
+        countLayout(c);
         BlockFormattingContext bfc = new BlockFormattingContext(this, c);
         c.pushBFC(bfc);
         
@@ -537,8 +538,11 @@ public class FlowingColumnContainerBox extends BlockBox {
         // switch pagination back on in the middle of the outer columns.
         Boolean printOverride = c.getIsPrintOverride();
         c.setIsPrintOverride(false);
-        _child.layout(c, contentStart);
-        c.setIsPrintOverride(printOverride);
+        try {
+            _child.layout(c, contentStart);
+        } finally {
+            c.setIsPrintOverride(printOverride);
+        }
 
         int height = adjustUnbalanced(c, _child, (int) colGap, colWidth, colCount, this.getLeftMBP() + this.getX());
         _child.setHeight(0);

@@ -300,6 +300,7 @@ public class TableBox extends BlockBox {
 
     @Override
     public void layout(LayoutContext c) {
+        countLayout(c);
         boolean pushedLayer = checkPushLayer(c, getStyle());
 
         checkPushBfc(c);
@@ -491,22 +492,24 @@ public class TableBox extends BlockBox {
             if (section.isHeader()) {
                 c.setNoPageBreak(c.getNoPageBreak() + 1);
                 c.setMeasuringRunningSection(true);
+                try {
+                    section.initContainingLayer(c);
+                    section.layout(c);
 
-                section.initContainingLayer(c);
-                section.layout(c);
+                    c.setMeasuringRunningSection(false);
 
-                c.setMeasuringRunningSection(false);
+                    // Reserve the FULL header height (including any row hidden on the
+                    // first fragment) at continuation-page tops, even though the
+                    // header's flow height on the first page may be smaller.
+                    c.setExtraSpaceTop(c.getExtraSpaceTop() + section.getReservedHeight());
 
-                // Reserve the FULL header height (including any row hidden on the
-                // first fragment) at continuation-page tops, even though the
-                // header's flow height on the first page may be smaller.
-                c.setExtraSpaceTop(c.getExtraSpaceTop() + section.getReservedHeight());
+                    result = section.getReservedHeight();
 
-                result = section.getReservedHeight();
-
-                section.reset(c);
-
-                c.setNoPageBreak(c.getNoPageBreak() - 1);
+                    section.reset(c);
+                } finally {
+                    c.setMeasuringRunningSection(false);
+                    c.setNoPageBreak(c.getNoPageBreak() - 1);
+                }
             }
         }
 
@@ -520,21 +523,23 @@ public class TableBox extends BlockBox {
             if (section.isFooter()) {
                 c.setNoPageBreak(c.getNoPageBreak() + 1);
                 c.setMeasuringRunningSection(true);
+                try {
+                    section.initContainingLayer(c);
+                    section.layout(c);
 
-                section.initContainingLayer(c);
-                section.layout(c);
+                    c.setMeasuringRunningSection(false);
 
-                c.setMeasuringRunningSection(false);
+                    c.setExtraSpaceBottom(c.getExtraSpaceBottom() +
+                            section.getHeight() +
+                            getStyle().getBorderVSpacing(c));
 
-                c.setExtraSpaceBottom(c.getExtraSpaceBottom() +
-                        section.getHeight() +
-                        getStyle().getBorderVSpacing(c));
+                    result = section.getHeight();
 
-                result = section.getHeight();
-
-                section.reset(c);
-
-                c.setNoPageBreak(c.getNoPageBreak() - 1);
+                    section.reset(c);
+                } finally {
+                    c.setMeasuringRunningSection(false);
+                    c.setNoPageBreak(c.getNoPageBreak() - 1);
+                }
             }
         }
         return result;

@@ -9,9 +9,12 @@ import java.io.IOException;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.jsoup.Jsoup;
+import org.jsoup.helper.W3CDom;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.testlistener.PrintingRunner;
 
@@ -166,6 +169,54 @@ public class ResourceLimitsBoxLayoutTest {
         try (PDDocument doc = Loader.loadPDF(pdf(html))) {
             assertTrue(doc.getNumberOfPages() >= 1);
         }
+    }
+
+    /**
+     * Each kind of retry (an absolute box avoiding a page break, a float laid out again
+     * below its line, an inline-block meeting its widows) is limited in how deep it
+     * nests in itself, but kinds nested in each other multiplied their layouts. Now all
+     * retries of a run share one budget of boxes laid out again. 120 levels: past the
+     * XML parser's limit, so the DOM is built with jsoup.
+     */
+    @Test(timeout = 10_000)
+    public void testStackedRetriesOfDifferentKinds() throws IOException {
+        try (PDDocument doc = Loader.loadPDF(pdfFromDom(stackedRetries(40), RenderLimits.DEFAULT))) {
+            assertTrue(doc.getNumberOfPages() >= 1);
+        }
+    }
+
+    /**
+     * The retry budget is a render limit: a smaller one ends the retries sooner.
+     */
+    @Test(timeout = 10_000)
+    public void testStackedRetriesWithSmallRetryBudget() throws IOException {
+        RenderLimits limits = RenderLimits.DEFAULT.withMaxLayoutRetries(1_000);
+        assertEquals(1_000, limits.getMaxLayoutRetries());
+
+        try (PDDocument doc = Loader.loadPDF(pdfFromDom(stackedRetries(40), limits))) {
+            assertTrue(doc.getNumberOfPages() >= 1);
+        }
+    }
+
+    private static String stackedRetries(int depth) {
+        String inner =
+            repeat("<div style='display: inline-block; widows: 2; orphans: 1; line-height: 12px'>l1<br/>l2<br/>", depth) +
+            "<div style='height: 150px; width: 10px'></div>" + repeat("<br/>t</div>", depth);
+        inner = repeat("x<div style='float: left; width: 100%'>", depth) + inner + repeat("</div>", depth);
+        inner = repeat("<div style='position: absolute; page-break-inside: avoid'>" + repeat("<p>tttt</p>", 6), depth) +
+            inner + repeat("</div>", depth);
+        return doc("200px 100px", inner);
+    }
+
+    private static byte[] pdfFromDom(String html, RenderLimits limits) throws IOException {
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withW3cDocument(new W3CDom().fromJsoup(Jsoup.parse(html)), null);
+        builder.useRenderLimits(limits);
+        builder.toStream(os);
+        builder.testMode(true);
+        builder.run();
+        return os.toByteArray();
     }
 
     private static String doc(String pageSize, String body) {
