@@ -39,6 +39,11 @@ abstract class Condition {
     abstract boolean matches(Object e, AttributeResolver attRes, TreeResolver treeRes);
     abstract void toCSS(StringBuilder sb);
 
+    /** @return whether this condition matches selectors of its own, as :is() does. */
+    boolean hasSelectorArguments() {
+        return false;
+    }
+
     /**
      * the CSS condition [attribute]
      *
@@ -253,6 +258,11 @@ abstract class Condition {
         }
 
         @Override
+        boolean hasSelectorArguments() {
+            return true;
+        }
+
+        @Override
         void toCSS(StringBuilder sb) {
             selectorsToCSS(sb, name, selectors);
         }
@@ -273,6 +283,11 @@ abstract class Condition {
                 }
             }
             return false;
+        }
+
+        @Override
+        boolean hasSelectorArguments() {
+            return true;
         }
 
         @Override
@@ -636,6 +651,11 @@ abstract class Condition {
             return new NthChildCondition(a, b, input, selectors);
         }
 
+        @Override
+        boolean hasSelectorArguments() {
+            return of != null;
+        }
+
         private boolean matchesOf(Object e, AttributeResolver attRes, TreeResolver treeRes) {
             for (ComplexSelector selector : of) {
                 if (selector.matches(e, attRes, treeRes)) {
@@ -652,14 +672,17 @@ abstract class Condition {
                 // getPositionOfElement() starts at 0, CSS spec starts at 1
                 position = treeRes.getPositionOfElement(e)+1;
             } else {
-                if (!matchesOf(e, attRes, treeRes)) {
-                    return false;
-                }
-                position = 1;
-                for (Object s = treeRes.getPreviousSiblingElement(e); s != null; s = treeRes.getPreviousSiblingElement(s)) {
-                    if (matchesOf(s, attRes, treeRes)) {
-                        position++;
+                // Kept in the memo: nested in S, counting the preceding siblings
+                // anew per sibling took time exponential in the nesting.
+                MatchMemo memo = MatchMemo.begin();
+                try {
+                    if (!memo.matches(this, 0, e, null, s -> matchesOf(s, attRes, treeRes))) {
+                        return false;
                     }
+                    position = 1 + memo.count(this, 0, e, treeRes::getPreviousSiblingElement,
+                            s -> memo.matches(this, 0, s, null, x -> matchesOf(x, attRes, treeRes)));
+                } finally {
+                    memo.end();
                 }
             }
 

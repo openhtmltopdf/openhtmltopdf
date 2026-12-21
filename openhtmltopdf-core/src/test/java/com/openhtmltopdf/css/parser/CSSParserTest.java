@@ -138,4 +138,78 @@ public class CSSParserTest {
         assertEquals(1, ruleset.getPropertyDeclarations().size());
         assertFalse(ruleset.getPropertyDeclarations().get(0) instanceof PendingVarPropertyDeclaration);
     }
+
+    private static String nest(String open, String inner, String close, int depth) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < depth; i++) {
+            sb.append(open);
+        }
+        sb.append(inner);
+        for (int i = 0; i < depth; i++) {
+            sb.append(close);
+        }
+        return sb.toString();
+    }
+
+    private static List<?> contents(String css) {
+        try {
+            return parser.parseStylesheet("test://nesting", 0, new StringReader(css)).getContents();
+        } catch (IOException e) {
+            fail();
+            return null;
+        }
+    }
+
+    @Test
+    public void tooDeeplyNestedValueIsDropped() {
+        // 64 levels are fine, the declaration past them is dropped; parsing goes on.
+        Ruleset ruleset = firstRuleset(
+            "p { width: " + nest("calc(", "1px", ")", 64) + "; height: " + nest("calc(", "1px", ")", 65) + "; color: red }");
+        assertEquals(2, ruleset.getPropertyDeclarations().size());
+        assertEquals("width", ruleset.getPropertyDeclarations().get(0).getPropertyName());
+        assertEquals("color", ruleset.getPropertyDeclarations().get(1).getPropertyName());
+
+        ruleset = firstRuleset("p { width: calc(" + nest("(", "1px", ")", 100) + "); color: red }");
+        assertEquals(1, ruleset.getPropertyDeclarations().size());
+
+        ruleset = firstRuleset("p { background-image: " + nest("f(", "1px", ")", 100) + "; color: red }");
+        assertEquals(1, ruleset.getPropertyDeclarations().size());
+    }
+
+    @Test
+    public void longProductIsDropped() {
+        StringBuilder product = new StringBuilder("1px");
+        for (int i = 0; i < 100; i++) {
+            product.append(" * 1");
+        }
+        Ruleset ruleset = firstRuleset("p { width: calc(2px * 3); height: calc(" + product + "); color: red }");
+        assertEquals(2, ruleset.getPropertyDeclarations().size());
+    }
+
+    @Test
+    public void tooDeeplyNestedSelectorIsDropped() {
+        assertEquals(1, contents(nest(":is(", "p", ")", 10) + " { color: red }").size());
+        assertEquals(1, contents(nest(":is(", "p", ")", 100) + " { color: red } p { color: blue }").size());
+        assertEquals(1, contents(nest(":not(", "p", ")", 100) + " { color: red } p { color: blue }").size());
+    }
+
+    @Test
+    public void tooLongSelectorIsDropped() {
+        StringBuilder chain = new StringBuilder("p");
+        for (int i = 0; i < 100; i++) {
+            chain.append(" p");
+        }
+        assertEquals(1, contents("p p p > p + p ~ p { color: red }").size());
+        assertEquals(1, contents(chain + " { color: red } p { color: blue }").size());
+        assertEquals(1, contents(":is(" + chain + ") { color: red } p { color: blue }").size());
+    }
+
+    @Test
+    public void hasWithinHasIsDropped() {
+        assertEquals(1, contents("p:has(> a, b) { color: red }").size());
+        assertEquals(1, contents("p:has(a:has(b)) { color: red } p { color: blue }").size());
+        assertEquals(1, contents("p:has(:is(a:has(b))) { color: red } p { color: blue }").size());
+        // Still allowed after the rule with the nested one.
+        assertEquals(2, contents("p:has(a:has(b)) { color: red } p:has(b) { color: blue } a:has(b) { color: green }").size());
+    }
 }
