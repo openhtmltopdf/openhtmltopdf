@@ -2272,6 +2272,12 @@ public class BlockBox extends Box {
 
         InlineBox trimmableIB = null;
 
+        // Adjacent nowrap boxes (direction runs, the text of inline elements, text
+        // split by comments) have no break opportunity between them, so together
+        // they are one unbreakable piece of the min-content width.
+        int noWrapRun = 0;
+        InlineBox noWrapRunEnd = null;
+
         for (Styleable child : _inlineContent) {
             if (child.getStyle().isAbsolute() || child.getStyle().isFixed() || child.getStyle().isRunning()) {
                 continue;
@@ -2279,6 +2285,9 @@ public class BlockBox extends Box {
 
             if (child.getStyle().isFloated() || child.getStyle().isInlineBlock() ||
                     child.getStyle().isInlineTable()) {
+                childMinWidth = Math.max(childMinWidth, noWrapRunWidth(c, noWrapRun, noWrapRunEnd));
+                noWrapRun = 0;
+                noWrapRunEnd = null;
                 if (child.getStyle().isFloated() && child.getStyle().isCleared()) {
                     if (trimmableIB != null) {
                         lineWidth -= trimmableIB.getTrailingSpaceWidth(c);
@@ -2302,8 +2311,18 @@ public class BlockBox extends Box {
 
                 iB.calcMinMaxWidth(c, getContentWidth(), lineWidth == 0);
 
+                if (whitespace != IdentValue.NOWRAP) {
+                    childMinWidth = Math.max(childMinWidth, noWrapRunWidth(c, noWrapRun, noWrapRunEnd));
+                    noWrapRun = 0;
+                    noWrapRunEnd = null;
+                }
+
                 if (whitespace == IdentValue.NOWRAP) {
                     lineWidth += textIndent + iB.getMaxWidth();
+                    noWrapRun += textIndent + iB.getMaxWidth();
+                    if (!iB.getText().isEmpty()) {
+                        noWrapRunEnd = iB;
+                    }
                     if (iB.getMinWidth() > childMinWidth) {
                         childMinWidth = iB.getMinWidth();
                     }
@@ -2370,9 +2389,15 @@ public class BlockBox extends Box {
         if (lineWidth > childMaxWidth) {
             childMaxWidth = lineWidth;
         }
+        childMinWidth = Math.max(childMinWidth, noWrapRunWidth(c, noWrapRun, noWrapRunEnd));
 
         _minWidth += childMinWidth;
         _maxWidth += childMaxWidth;
+    }
+
+    /** The width of a run of nowrap boxes, less the space its last text may end in, which hangs. */
+    private static int noWrapRunWidth(LayoutContext c, int run, InlineBox runEnd) {
+        return runEnd != null ? run - runEnd.getTrailingSpaceWidth(c) : run;
     }
 
     public int getMaxWidth() {
