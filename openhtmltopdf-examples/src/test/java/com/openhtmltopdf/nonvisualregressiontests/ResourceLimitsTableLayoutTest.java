@@ -7,6 +7,8 @@ import java.io.IOException;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.jsoup.Jsoup;
+import org.jsoup.helper.W3CDom;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -17,11 +19,17 @@ import com.openhtmltopdf.testlistener.PrintingRunner;
  * Small nested documents whose layout retries multiplied with the nesting depth.
  * Each test has a timeout: before the fix the layout took time exponential in the
  * depth, so these depths did not finish.
+ * <br><br>
+ * The XML parser stops at 100 nested elements, so the deeper variants hand over a
+ * DOM built with jsoup, which has no such limit: there the remaining polynomial cost
+ * of nested retries is bounded by the retry budget of a layout run.
  */
 @RunWith(PrintingRunner.class)
 public class ResourceLimitsTableLayoutTest {
     private static final String SMALL_PAGE =
         "@page { size: 100px 100px; margin: 0 } body { margin: 0 }";
+
+    private static final int DEEP = 60;
 
     /**
      * Each paginated table whose first row could not start on its page was laid out,
@@ -30,12 +38,24 @@ public class ResourceLimitsTableLayoutTest {
      */
     @Test(timeout = 30_000)
     public void testNestedPaginatedTables() throws IOException {
-        String html = nest(23,
+        render(paginatedTables(23));
+    }
+
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedPaginatedTables() throws IOException {
+        renderDom(paginatedTables(DEEP));
+    }
+
+    /**
+     * As above inside a block that avoids page breaks, which every table inherits: the
+     * retries to keep each table on one page came on top of the page clears.
+     */
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedPaginatedTablesInAvoidBlock() throws IOException {
+        renderDom(page(SMALL_PAGE, "<div style='page-break-inside: avoid'>" + nest(DEEP,
             "<table style='-fs-table-paginate: paginate'><thead><tr><td>h</td></tr></thead><tbody><tr><td>",
             "x",
-            "</td></tr></tbody></table>");
-
-        render(SMALL_PAGE, html);
+            "</td></tr></tbody></table>") + "</div>"));
     }
 
     /**
@@ -45,12 +65,12 @@ public class ResourceLimitsTableLayoutTest {
      */
     @Test(timeout = 30_000)
     public void testNestedPaginatedTablesInHeaderAndFooter() throws IOException {
-        String html = nest(23,
-            "<table style='-fs-table-paginate: paginate'><thead><tr><td>",
-            "x",
-            "</td></tr></thead><tfoot><tr><td>f</td></tr></tfoot><tbody><tr><td>b</td></tr></tbody></table>");
+        render(paginatedTablesInHeader(23));
+    }
 
-        render("@page { size: 400px 4000px; margin: 0 } body { margin: 0 }", html);
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedPaginatedTablesInHeaderAndFooter() throws IOException {
+        renderDom(paginatedTablesInHeader(DEEP));
     }
 
     /**
@@ -60,12 +80,7 @@ public class ResourceLimitsTableLayoutTest {
      */
     @Test(timeout = 30_000)
     public void testNestedRelativeBlocksWithOrphans() throws IOException {
-        String html = "<div style='height: 50px'></div>" + nest(30,
-            "<div style='position: relative; top: 1px'>",
-            "<p style='orphans: 10; margin: 0; line-height: 20px'>a<br/>a<br/>a<br/>a<br/>a<br/>a<br/>a<br/>a</p>",
-            "</div>");
-
-        render(SMALL_PAGE, html);
+        render(relativeBlocks(30));
     }
 
     /**
@@ -75,17 +90,12 @@ public class ResourceLimitsTableLayoutTest {
      */
     @Test(timeout = 30_000)
     public void testNestedBlocksWithOrphansInPaginatedTable() throws IOException {
-        StringBuilder lines = new StringBuilder();
-        for (int i = 0; i < 12; i++) {
-            lines.append("a<br/>");
-        }
-        String html =
-            "<table style='-fs-table-paginate: paginate'><thead><tr><td>h</td></tr></thead><tbody><tr><td>" +
-            "<div style='height: 150px'></div>" +
-            nest(30, "<div>", "<p style='orphans: 10; margin: 0; line-height: 20px'>" + lines + "</p>", "</div>") +
-            "</td></tr></tbody></table>";
+        render(blocksInPaginatedTable(30));
+    }
 
-        render("@page { size: 100px 200px; margin: 0 } body { margin: 0 }", html);
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedBlocksWithOrphansInPaginatedTable() throws IOException {
+        renderDom(blocksInPaginatedTable(DEEP));
     }
 
     /**
@@ -94,12 +104,7 @@ public class ResourceLimitsTableLayoutTest {
      */
     @Test(timeout = 30_000)
     public void testNestedOverflowHiddenBlocksWithOrphans() throws IOException {
-        String html = "<div style='height: 50px'></div>" + nest(44,
-            "<div style='overflow: hidden; margin-top: 1px'>",
-            "<p style='orphans: 10; margin: 0; line-height: 20px'>a<br/>a<br/>a<br/>a<br/>a<br/>a<br/>a<br/>a</p>",
-            "</div>");
-
-        render(SMALL_PAGE, html);
+        render(overflowHiddenBlocks(44));
     }
 
     /**
@@ -109,12 +114,12 @@ public class ResourceLimitsTableLayoutTest {
      */
     @Test(timeout = 30_000)
     public void testNestedKeepWithInline() throws IOException {
-        String html = "<div style='height: 60px'></div>" + nest(30,
-            "<div style='-fs-keep-with-inline: keep; widows: 1'>",
-            "<p style='margin: 0; line-height: 15px'>a<br/>b</p><div style='height: 100px'></div>",
-            "</div>");
+        render(keepWithInline(30));
+    }
 
-        render(SMALL_PAGE, html);
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedKeepWithInline() throws IOException {
+        renderDom(keepWithInline(DEEP));
     }
 
     /**
@@ -123,7 +128,100 @@ public class ResourceLimitsTableLayoutTest {
      */
     @Test(timeout = 30_000)
     public void testNestedBaselineAlignedCellsAcrossPageBreak() throws IOException {
-        int depth = 30;
+        render(baselineAlignedCells(30));
+    }
+
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedBaselineAlignedCellsAcrossPageBreak() throws IOException {
+        renderDom(baselineAlignedCells(DEEP));
+    }
+
+    /**
+     * A middle-aligned cell ending in the space kept for a repeated footer is laid out
+     * again; the nested table in it did the same for its own cells.
+     */
+    @Test(timeout = 30_000)
+    public void testNestedMiddleAlignedCellsAboveRepeatedFooter() throws IOException {
+        render(middleAlignedCells(28));
+    }
+
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedMiddleAlignedCellsAboveRepeatedFooter() throws IOException {
+        renderDom(middleAlignedCells(DEEP));
+    }
+
+    /**
+     * An inline-block that breaks its lines again to satisfy widows also laid out the
+     * inline-blocks inside it again, each retrying its own widows: twice the layouts
+     * per level.
+     */
+    @Test(timeout = 30_000)
+    public void testNestedInlineBlocksWithWidows() throws IOException {
+        render(inlineBlocksWithWidows(34));
+    }
+
+    @Test(timeout = 30_000)
+    public void testDeeplyNestedInlineBlocksWithWidows() throws IOException {
+        renderDom(inlineBlocksWithWidows(DEEP));
+    }
+
+    /**
+     * Columns inside columns switched pagination back on when the inner ones were done,
+     * in the middle of the outer columns: a block that avoids breaks with a sibling after
+     * it then failed with a NullPointerException.
+     */
+    @Test(timeout = 30_000)
+    public void testAvoidBlockInNestedColumns() throws IOException {
+        render(page("@page { size: 200px 300px; margin: 0 } body { margin: 0 }", nest(3,
+            "<div style='column-count: 2'><div style='page-break-inside: avoid'>",
+            "x<p>ttt</p>",
+            "</div></div><p>ttt</p>")));
+    }
+
+    private static String paginatedTables(int depth) {
+        return page(SMALL_PAGE, nest(depth,
+            "<table style='-fs-table-paginate: paginate'><thead><tr><td>h</td></tr></thead><tbody><tr><td>",
+            "x",
+            "</td></tr></tbody></table>"));
+    }
+
+    private static String paginatedTablesInHeader(int depth) {
+        return page("@page { size: 400px 4000px; margin: 0 } body { margin: 0 }", nest(depth,
+            "<table style='-fs-table-paginate: paginate'><thead><tr><td>",
+            "x",
+            "</td></tr></thead><tfoot><tr><td>f</td></tr></tfoot><tbody><tr><td>b</td></tr></tbody></table>"));
+    }
+
+    private static String relativeBlocks(int depth) {
+        return page(SMALL_PAGE, "<div style='height: 50px'></div>" + nest(depth,
+            "<div style='position: relative; top: 1px'>",
+            "<p style='orphans: 10; margin: 0; line-height: 20px'>" + lines(8) + "</p>",
+            "</div>"));
+    }
+
+    private static String blocksInPaginatedTable(int depth) {
+        return page("@page { size: 100px 200px; margin: 0 } body { margin: 0 }",
+            "<table style='-fs-table-paginate: paginate'><thead><tr><td>h</td></tr></thead><tbody><tr><td>" +
+            "<div style='height: 150px'></div>" +
+            nest(depth, "<div>", "<p style='orphans: 10; margin: 0; line-height: 20px'>" + lines(12) + "</p>", "</div>") +
+            "</td></tr></tbody></table>");
+    }
+
+    private static String overflowHiddenBlocks(int depth) {
+        return page(SMALL_PAGE, "<div style='height: 50px'></div>" + nest(depth,
+            "<div style='overflow: hidden; margin-top: 1px'>",
+            "<p style='orphans: 10; margin: 0; line-height: 20px'>" + lines(8) + "</p>",
+            "</div>"));
+    }
+
+    private static String keepWithInline(int depth) {
+        return page(SMALL_PAGE, "<div style='height: 60px'></div>" + nest(depth,
+            "<div style='-fs-keep-with-inline: keep; widows: 1'>",
+            "<p style='margin: 0; line-height: 15px'>a<br/>b</p><div style='height: 100px'></div>",
+            "</div>"));
+    }
+
+    private static String baselineAlignedCells(int depth) {
         StringBuilder html = new StringBuilder();
         for (int i = 0; i < depth; i++) {
             html.append("<table><tr><td style='vertical-align: baseline; padding-top: ")
@@ -134,20 +232,18 @@ public class ResourceLimitsTableLayoutTest {
         for (int i = 0; i < depth; i++) {
             html.append("</td></tr></table>");
         }
-
-        render("@page { size: 2000px 200px; margin: 0 } body { margin: 0 }", html.toString());
+        return page("@page { size: 2000px 200px; margin: 0 } body { margin: 0 }", html.toString());
     }
 
     /**
-     * A middle-aligned cell ending in the space kept for a repeated footer is laid out
-     * again; the nested table in it did the same for its own cells.
+     * The rows of all levels end just above the page bottom, in the space kept for the
+     * 300px footer, without crossing the page break.
      */
-    @Test(timeout = 30_000)
-    public void testNestedMiddleAlignedCellsAboveRepeatedFooter() throws IOException {
-        int depth = 28;
+    private static String middleAlignedCells(int depth) {
+        int pageHeight = 800 + Math.max(0, 10 * depth - 280);
         StringBuilder html = new StringBuilder(
             "<table style='-fs-table-paginate: paginate'><tfoot><tr><td style='height: 300px'>f</td></tr></tfoot>" +
-            "<tbody><tr><td><div style='height: " + (580 - 10 * depth) + "px'></div>");
+            "<tbody><tr><td><div style='height: " + (pageHeight - 220 - 10 * depth) + "px'></div>");
         for (int i = 0; i < depth; i++) {
             html.append("<table><tr><td style='height: ")
                 .append(200 + 10 * (depth - i))
@@ -158,38 +254,22 @@ public class ResourceLimitsTableLayoutTest {
             html.append("</td></tr></table>");
         }
         html.append("</td></tr></tbody></table>");
-
-        render("@page { size: 2000px 800px; margin: 0 } body { margin: 0 }", html.toString());
+        return page("@page { size: 2000px " + pageHeight + "px; margin: 0 } body { margin: 0 }", html.toString());
     }
 
-    /**
-     * An inline-block that breaks its lines again to satisfy widows also laid out the
-     * inline-blocks inside it again, each retrying its own widows: twice the layouts
-     * per level.
-     */
-    @Test(timeout = 30_000)
-    public void testNestedInlineBlocksWithWidows() throws IOException {
-        String html = nest(34,
+    private static String inlineBlocksWithWidows(int depth) {
+        return page("@page { size: 200px 100px; margin: 0 } body { margin: 0 }", nest(depth,
             "<div style='display: inline-block; widows: 2; orphans: 1; line-height: 12px'>l1<br/>l2<br/>",
             "<div style='height: 150px; width: 10px'></div>",
-            "<br/>t</div>");
-
-        render("@page { size: 200px 100px; margin: 0 } body { margin: 0 }", html);
+            "<br/>t</div>"));
     }
 
-    /**
-     * Columns inside columns switched pagination back on when the inner ones were done,
-     * in the middle of the outer columns: a block that avoids breaks with a sibling after
-     * it then failed with a NullPointerException.
-     */
-    @Test(timeout = 30_000)
-    public void testAvoidBlockInNestedColumns() throws IOException {
-        String html = nest(3,
-            "<div style='column-count: 2'><div style='page-break-inside: avoid'>",
-            "x<p>ttt</p>",
-            "</div></div><p>ttt</p>");
-
-        render("@page { size: 200px 300px; margin: 0 } body { margin: 0 }", html);
+    private static String lines(int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            sb.append("a<br/>");
+        }
+        return sb.toString();
     }
 
     private static String nest(int depth, String open, String inner, String close) {
@@ -204,12 +284,24 @@ public class ResourceLimitsTableLayoutTest {
         return sb.toString();
     }
 
-    private static void render(String css, String body) throws IOException {
-        String html = "<html><head><style>" + css + "</style></head><body>" + body + "</body></html>";
+    private static String page(String css, String body) {
+        return "<html><head><style>" + css + "</style></head><body>" + body + "</body></html>";
+    }
 
-        ByteArrayOutputStream os = new ByteArrayOutputStream();
+    private static void render(String html) throws IOException {
         PdfRendererBuilder builder = new PdfRendererBuilder();
         builder.withHtmlContent(html, null);
+        run(builder);
+    }
+
+    private static void renderDom(String html) throws IOException {
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withW3cDocument(new W3CDom().fromJsoup(Jsoup.parse(html)), null);
+        run(builder);
+    }
+
+    private static void run(PdfRendererBuilder builder) throws IOException {
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
         builder.toStream(os);
         builder.testMode(true);
         builder.run();

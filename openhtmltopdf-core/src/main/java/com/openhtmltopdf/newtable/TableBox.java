@@ -397,7 +397,10 @@ public class TableBox extends BlockBox {
         // If we have a running footer, we need its dimensions right away. Not while an
         // enclosing table only measures its own header or footer: this layout is thrown
         // away, and measuring at every level of nesting doubles the layouts per level.
-        boolean running = c.isPrint() && getStyle().isPaginateTable() && !c.isMeasuringRunningSection();
+        // A measurement counts against the run's retry budget, as it lays out the header
+        // or footer an extra time.
+        boolean running = c.isPrint() && getStyle().isPaginateTable() && !c.isMeasuringRunningSection() &&
+                (!hasHeaderOrFooter() || c.takeLayoutRetry());
         if (running) {
             int headerHeight = layoutRunningHeader(c);
             int footerHeight = layoutRunningFooter(c);
@@ -470,6 +473,15 @@ public class TableBox extends BlockBox {
                 footer.calcChildLocations();
             }
         }
+    }
+
+    private boolean hasHeaderOrFooter() {
+        if (getChildCount() == 0) {
+            return false;
+        }
+        TableSectionBox first = (TableSectionBox) getChild(0);
+        TableSectionBox last = (TableSectionBox) getChild(getChildCount() - 1);
+        return first.isHeader() || last.isFooter();
     }
 
     private int layoutRunningHeader(LayoutContext c) {

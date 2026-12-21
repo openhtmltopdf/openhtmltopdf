@@ -95,10 +95,22 @@ public class LayoutContext implements CssContext {
 
     /**
      * How deep layout retries of one kind (page clears, cell relayouts) may nest.
-     * Ordinary documents nest them a level or two; a retry lays out its whole subtree
-     * again, so unbounded nesting costs time exponential in the depth.
+     * One paginated table already nests two page clears (table, then row); a retry
+     * lays out its whole subtree again, so unbounded nesting costs time exponential
+     * in the depth.
      */
-    public static final int MAX_NESTED_LAYOUT_RETRIES = 3;
+    public static final int MAX_NESTED_LAYOUT_RETRIES = 2;
+
+    /**
+     * How many layout retries (page clears, cell relayouts, measurements of a repeated
+     * table header or footer) one layout run may do in total. The nesting limit above
+     * still leaves the count polynomial in the depth; past this budget retries are
+     * skipped as beyond that limit. Ordinary documents use about one per page, or
+     * up to ten per footnote.
+     */
+    public static final int MAX_LAYOUT_RETRIES = 100_000;
+
+    private int _layoutRetries = 0;
 
     private Layer _rootDocumentLayer;
     private PageBox _page;
@@ -661,6 +673,20 @@ public class LayoutContext implements CssContext {
 
     public void setBuildingColumnCopy(boolean buildingColumnCopy) {
         _buildingColumnCopy = buildingColumnCopy;
+    }
+
+    /**
+     * Uses up one layout retry of this run, if any is left.
+     *
+     * @return false when the budget of {@link #MAX_LAYOUT_RETRIES} is used up and the
+     * retry must be skipped.
+     */
+    public boolean takeLayoutRetry() {
+        if (_layoutRetries >= MAX_LAYOUT_RETRIES) {
+            return false;
+        }
+        _layoutRetries++;
+        return true;
     }
 
     public boolean isMayCheckKeepTogether() {

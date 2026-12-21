@@ -127,7 +127,8 @@ public class BlockBoxing {
                 // too many such retries of enclosing boxes, the request is dropped: retries
                 // nested at every level would multiply with the nesting depth.
                 boolean needPageClear = child.isNeedPageClear() &&
-                        c.getPageClearRetryDepth() < LayoutContext.MAX_NESTED_LAYOUT_RETRIES;
+                        c.getPageClearRetryDepth() < LayoutContext.MAX_NESTED_LAYOUT_RETRIES &&
+                        c.takeLayoutRetry();
 
                 if (needPageClear || c.getBlockBoxingState() == BlockBoxingState.ALLOW) {
                     boolean pageBreak = child.crossesPageBreak(c);
