@@ -368,7 +368,7 @@ public class TableRowBox extends BlockBox {
                 if (cell.getVerticalAlign() == IdentValue.BASELINE) {
                     int deltaY = lowest - baselines[i];
                     if (deltaY != 0) {
-                        if (c.isPrint() && isMayRelayoutCell(c) && cell.isPageBreaksChange(c, deltaY)) {
+                        if (c.isPrint() && isMayRelayoutCell(c) && cell.isPageBreaksChange(c, deltaY) && c.takeLayoutRetry()) {
                             relayoutCell(c, cell, deltaY);
                         } else {
                             cell.moveContent(c, deltaY);
@@ -407,7 +407,7 @@ public class TableRowBox extends BlockBox {
                         && !isSplitByPageBreak(c, cell)) {
                     int deltaY = calcMiddleBottomDeltaY(cell, val);
                     if (deltaY > 0) {
-                        if (c.isPrint() && isMayRelayoutCell(c) && cell.isPageBreaksChange(c, deltaY)) {
+                        if (c.isPrint() && isMayRelayoutCell(c) && cell.isPageBreaksChange(c, deltaY) && c.takeLayoutRetry()) {
                             int oldCellHeight = cell.getHeight();
                             relayoutCell(c, cell, deltaY);
                             if (oldCellHeight + deltaY != cell.getHeight()) {
