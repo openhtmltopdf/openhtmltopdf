@@ -53,6 +53,15 @@ public class FittedImageReplacedElement extends ImageReplacedElement {
             return;
         }
 
+        if (ImageUtil.exceedsPixelLimit(width, height)) {
+            // Too large to scale in memory: let the graphics scale it while drawing.
+            Shape clip = g.getClip();
+            g.clip(contentBounds);
+            g.drawImage(_natural, (int) Math.round(target.getX()), (int) Math.round(target.getY()), width, height, null);
+            g.setClip(clip);
+            return;
+        }
+
         if (_scaled == null || _scaled.getWidth(null) != width || _scaled.getHeight(null) != height) {
             _scaled = width == _natural.getWidth() && height == _natural.getHeight() ?
                     _natural : ImageUtil.getScaledInstance(_natural, width, height);

@@ -23,6 +23,11 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.logging.Level;
+
+import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.ThreadCtx;
+import com.openhtmltopdf.util.XRLog;
 
 /**
  * Static utility methods for working with images. Meant to suggest "best practices" for the most straightforward
@@ -174,6 +179,23 @@ public class ImageUtil {
      *               {@link java.awt.image.BufferedImage#BufferedImage(int,int,int)}
      * @return BufferedImage with same content.
      */
+    /**
+     * Whether an image scaled to this size would have more pixels than
+     * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxImagePixels()}. The
+     * size comes from CSS, so a tiny image could otherwise be scaled to gigabytes.
+     * Logs a warning if so.
+     */
+    public static boolean exceedsPixelLimit(int width, int height) {
+        long max = ThreadCtx.limits().getMaxImagePixels();
+        if ((double) width * height > max) {
+            XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE,
+                "An image scaled to " + width + " x " + height + " pixels is larger than the limit of " +
+                max + " pixels");
+            return true;
+        }
+        return false;
+    }
+
     public static BufferedImage convertToBufferedImage(Image awtImg, int type) {
         BufferedImage bimg;
         if (awtImg instanceof BufferedImage) {

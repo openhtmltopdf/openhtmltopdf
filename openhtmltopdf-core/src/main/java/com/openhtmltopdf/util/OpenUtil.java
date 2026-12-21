@@ -6,6 +6,7 @@ import java.io.FilterInputStream;
 import java.io.FilterReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -113,13 +114,25 @@ public class OpenUtil {
      * @param what names the resource in the exception message, such as its URI
      */
     public static InputStream limit(InputStream is, long maxBytes, String what) {
+        return limit(is, maxBytes, Long.MAX_VALUE, what);
+    }
+
+    /**
+     * Like {@link #limit(InputStream, long, String)}, and reading for longer than
+     * <code>maxMillis</code> in all throws an {@link InterruptedIOException}, so that a
+     * resource sent a byte at a time, each within the read timeout, can not hold the
+     * render for long. The time is checked whenever a read returns.
+     */
+    public static InputStream limit(InputStream is, long maxBytes, long maxMillis, String what) {
         if (is == null) {
             return null;
         }
+        Deadline deadline = new Deadline(maxMillis, what);
         return new FilterInputStream(is) {
             private long count;
 
             private long counted(long n) throws IOException {
+                deadline.check();
                 if (n > 0) {
                     // Compared before adding, so that the count can not overflow.
                     if (n > maxBytes - count) {
@@ -161,13 +174,23 @@ public class OpenUtil {
      * {@link IOException}, see {@link #limit(InputStream, long, String)}.
      */
     public static Reader limit(Reader reader, long maxChars, String what) {
+        return limit(reader, maxChars, Long.MAX_VALUE, what);
+    }
+
+    /**
+     * Wraps a reader with a size and a time limit, see
+     * {@link #limit(InputStream, long, long, String)}.
+     */
+    public static Reader limit(Reader reader, long maxChars, long maxMillis, String what) {
         if (reader == null) {
             return null;
         }
+        Deadline deadline = new Deadline(maxMillis, what);
         return new FilterReader(reader) {
             private long count;
 
             private long counted(long n) throws IOException {
+                deadline.check();
                 if (n > 0) {
                     // Compared before adding, so that the count can not overflow.
                     if (n > maxChars - count) {
@@ -202,6 +225,26 @@ public class OpenUtil {
                 return false;
             }
         };
+    }
+
+    private static final class Deadline {
+        private final long start = System.nanoTime();
+        private final long maxNanos;
+        private final long maxMillis;
+        private final String what;
+
+        Deadline(long maxMillis, String what) {
+            this.maxMillis = maxMillis;
+            // Capped, so that a huge limit can not overflow.
+            this.maxNanos = maxMillis >= Long.MAX_VALUE / 1_000_000 ? Long.MAX_VALUE : maxMillis * 1_000_000;
+            this.what = what;
+        }
+
+        void check() throws InterruptedIOException {
+            if (System.nanoTime() - start > maxNanos) {
+                throw new InterruptedIOException(what + " took longer than the limit of " + maxMillis + " ms to read");
+            }
+        }
     }
 
     public static byte[] readAll(InputStream is) throws IOException {

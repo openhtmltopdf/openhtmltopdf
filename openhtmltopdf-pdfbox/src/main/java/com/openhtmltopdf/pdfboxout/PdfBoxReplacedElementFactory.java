@@ -24,7 +24,6 @@ import com.openhtmltopdf.layout.LayoutContext;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
 import com.openhtmltopdf.render.BlockBox;
 import com.openhtmltopdf.resource.XMLResource;
-import com.openhtmltopdf.swing.NaiveUserAgent;
 import com.openhtmltopdf.util.SVGUriDetector;
 
 import org.w3c.dom.Element;
@@ -60,7 +59,6 @@ public class PdfBoxReplacedElementFactory implements ReplacedElementFactory {
             String srcAttr = e.getAttribute("src");
             if (srcAttr != null && srcAttr.length() > 0) {
                 //handle the case of linked svg from img tag
-                boolean isDataPdf = false;
                 if (_svgImpl != null && SVGUriDetector.isSvgUri(srcAttr)) {
                     // Covers a linked .svg file as well as both flavours of data URI, the
                     // base 64 encoded one and the plain percent encoded one that is usually
@@ -79,8 +77,9 @@ public class PdfBoxReplacedElementFactory implements ReplacedElementFactory {
                     }
 
                     return null;
-                } else if (srcAttr.endsWith(".pdf") || (isDataPdf = srcAttr.startsWith("data:application/pdf;base64,"))) {
-                    byte[] pdfBytes = isDataPdf ? NaiveUserAgent.getEmbeddedBase64Image(srcAttr) : uac.getBinaryResource(srcAttr, ExternalResourceType.PDF);
+                } else if (srcAttr.endsWith(".pdf") || srcAttr.startsWith("data:application/pdf;base64,")) {
+                    // A data: URI too goes through the user agent, for its access check and size limit.
+                    byte[] pdfBytes = uac.getBinaryResource(srcAttr, ExternalResourceType.PDF);
                     
                     if (pdfBytes != null) {
                         return PdfBoxPDFReplacedElement.create(_outputDevice.getWriter(), pdfBytes, e, box, c, c.getSharedContext());

@@ -6,7 +6,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.logging.Level;
 
 import com.openhtmltopdf.extend.FSSupplier;
+import com.openhtmltopdf.extend.UserAgentCallback;
 import com.openhtmltopdf.layout.SharedContext;
+import com.openhtmltopdf.swing.NaiveUserAgent;
 import com.openhtmltopdf.util.LogMessageId;
 import com.openhtmltopdf.util.XRLog;
 
@@ -37,7 +39,21 @@ public class FontFaceFontSupplier implements FSSupplier<InputStream> {
      */
     @Override
     public String cacheKey() {
-        String resolved = ctx.getUserAgentCallback().resolveURI(src);
+        UserAgentCallback uac = ctx.getUserAgentCallback();
+
+        // The cache is shared by all renders, so a font cached by one would skip the access
+        // check of the next. Without a key the font is loaded through the user agent instead.
+        if (!(uac instanceof NaiveUserAgent) ||
+            !((NaiveUserAgent) uac).checkAccessAllowed(src, ExternalResourceType.FONT, ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI)) {
+            return null;
+        }
+
+        String resolved = uac.resolveURI(src);
+
+        if (resolved != null &&
+            !((NaiveUserAgent) uac).checkAccessAllowed(resolved, ExternalResourceType.FONT, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI)) {
+            return null;
+        }
 
         if (resolved == null) {
             // A relative URI without a base URI, so we can not tell which font this is.

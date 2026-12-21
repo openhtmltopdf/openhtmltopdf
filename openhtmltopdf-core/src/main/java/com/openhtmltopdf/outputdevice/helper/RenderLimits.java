@@ -16,7 +16,8 @@ package com.openhtmltopdf.outputdevice.helper;
 public final class RenderLimits {
     /** The default limits. */
     public static final RenderLimits DEFAULT = new RenderLimits(
-            100_000, 128L * 1024 * 1024, 1L << 27, 1024, 10_000, 250_000, 32L * 1024 * 1024, 512);
+            100_000, 128L * 1024 * 1024, 1L << 27, 1024, 10_000, 250_000, 32L * 1024 * 1024, 512,
+            1L << 28, 60_000, 100);
 
     private final int maxPageCount;
     private final long maxResourceSize;
@@ -26,10 +27,14 @@ public final class RenderLimits {
     private final long maxBackgroundTiles;
     private final long maxOpacityGroupPixels;
     private final int maxTriangulatedPoints;
+    private final long maxImagePixels;
+    private final long maxResourceTime;
+    private final int maxDocumentDepth;
 
     private RenderLimits(int maxPageCount, long maxResourceSize, long maxPageImagePixels,
             int maxLayerNameLength, int maxLeaderLength, long maxBackgroundTiles,
-            long maxOpacityGroupPixels, int maxTriangulatedPoints) {
+            long maxOpacityGroupPixels, int maxTriangulatedPoints,
+            long maxImagePixels, long maxResourceTime, int maxDocumentDepth) {
         this.maxPageCount = positive(maxPageCount, "maxPageCount");
         this.maxResourceSize = positive(maxResourceSize, "maxResourceSize");
         this.maxPageImagePixels = positive(maxPageImagePixels, "maxPageImagePixels");
@@ -38,6 +43,9 @@ public final class RenderLimits {
         this.maxBackgroundTiles = positive(maxBackgroundTiles, "maxBackgroundTiles");
         this.maxOpacityGroupPixels = positive(maxOpacityGroupPixels, "maxOpacityGroupPixels");
         this.maxTriangulatedPoints = positive(maxTriangulatedPoints, "maxTriangulatedPoints");
+        this.maxImagePixels = positive(maxImagePixels, "maxImagePixels");
+        this.maxResourceTime = positive(maxResourceTime, "maxResourceTime");
+        this.maxDocumentDepth = positive(maxDocumentDepth, "maxDocumentDepth");
     }
 
     private static int positive(int value, String name) {
@@ -66,7 +74,8 @@ public final class RenderLimits {
 
     public RenderLimits withMaxPageCount(int maxPageCount) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 
     /**
@@ -80,7 +89,8 @@ public final class RenderLimits {
 
     public RenderLimits withMaxResourceSize(long maxResourceSize) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 
     /**
@@ -94,7 +104,8 @@ public final class RenderLimits {
 
     public RenderLimits withMaxPageImagePixels(long maxPageImagePixels) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 
     /**
@@ -107,7 +118,8 @@ public final class RenderLimits {
 
     public RenderLimits withMaxLayerNameLength(int maxLayerNameLength) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 
     /**
@@ -119,7 +131,8 @@ public final class RenderLimits {
 
     public RenderLimits withMaxLeaderLength(int maxLeaderLength) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 
     /**
@@ -132,7 +145,8 @@ public final class RenderLimits {
 
     public RenderLimits withMaxBackgroundTiles(long maxBackgroundTiles) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 
     /**
@@ -145,7 +159,8 @@ public final class RenderLimits {
 
     public RenderLimits withMaxOpacityGroupPixels(long maxOpacityGroupPixels) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 
     /**
@@ -158,6 +173,56 @@ public final class RenderLimits {
 
     public RenderLimits withMaxTriangulatedPoints(int maxTriangulatedPoints) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
-                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
+    }
+
+    /**
+     * The most pixels of one image, by its own size, that is decoded, 2<sup>28</sup>
+     * (about 268 million, so a 200-megapixel photo still loads) by default. A larger image
+     * fails to load like a missing one, as a few bytes of image header can declare a size
+     * whose pixels exhaust the heap. The Java2D output also does not scale an image in
+     * memory to a size past this limit.
+     */
+    public long getMaxImagePixels() {
+        return maxImagePixels;
+    }
+
+    public RenderLimits withMaxImagePixels(long maxImagePixels) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
+    }
+
+    /**
+     * The most milliseconds spent reading one external resource, 60,000 (one minute) by
+     * default. A resource that takes longer, such as one sent a byte at a time just
+     * within the read timeout, fails to load like a missing one.
+     */
+    public long getMaxResourceTime() {
+        return maxResourceTime;
+    }
+
+    public RenderLimits withMaxResourceTime(long maxResourceTime) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
+    }
+
+    /**
+     * How deep elements of a document given as a DOM, with
+     * <code>withW3cDocument</code>, may be nested, 100 by default, the limit the JDK's XML
+     * parser applies to the documents it parses. A deeper document is refused with a
+     * {@link com.openhtmltopdf.util.LimitExceededException}, as layout recurses with the
+     * nesting and would overflow the stack.
+     */
+    public int getMaxDocumentDepth() {
+        return maxDocumentDepth;
+    }
+
+    public RenderLimits withMaxDocumentDepth(int maxDocumentDepth) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth);
     }
 }

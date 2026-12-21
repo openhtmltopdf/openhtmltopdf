@@ -5,9 +5,12 @@ import java.io.ByteArrayInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Iterator;
 import java.util.logging.Level;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import com.openhtmltopdf.extend.FSImage;
 import com.openhtmltopdf.java2d.image.AWTFSImage;
@@ -70,14 +73,16 @@ public class Java2DUserAgent extends NaiveUserAgent {
         }
 
         // Finally we fetch from the network or file, etc.
-        try (InputStream is = openStream(resolved)) {
+        try (InputStream is = openStream(resolved, type)) {
             if (is != null) {
                 byte[] content = OpenUtil.readAll(is);
 
                 if (SVGUriDetector.isSvgUri(resolved) ||
                     SVGUriDetector.looksLikeSvgContent(content)) {
 
-                    FSImage svgImage = buildSVGImage(resolved, content, _dotsPerPixel);
+                    // Checked as an image so far: it is drawn as SVG, so it must pass that check too.
+                    FSImage svgImage = isSvgAllowed(uri, resolved) ?
+                            buildSVGImage(resolved, content, _dotsPerPixel) : null;
 
                     if (svgImage == null) {
                         // Cache the failure so that a background image used on every page is
@@ -93,6 +98,7 @@ public class Java2DUserAgent extends NaiveUserAgent {
                     return new ImageResource(resolved, ((FSSVGImage) svgImage).copy());
                 }
 
+                checkImageSize(content, resolved);
                 BufferedImage img = ImageIO.read(new ByteArrayInputStream(content));
 
                 if (img == null) {
@@ -117,5 +123,26 @@ public class Java2DUserAgent extends NaiveUserAgent {
         ImageResource failed = new ImageResource(resolved, null);
         _imageCache.put(resolved, failed);
         return failed;
+    }
+
+    /**
+     * Reads the size from the image header and refuses an image over the pixel limit
+     * before it is decoded.
+     */
+    private static void checkImageSize(byte[] content, String uri) throws IOException {
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
+            Iterator<ImageReader> readers = in == null ? null : ImageIO.getImageReaders(in);
+            if (readers == null || !readers.hasNext()) {
+                // ImageIO.read will not read it either.
+                return;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in);
+                checkImagePixels(reader.getWidth(0), reader.getHeight(0), uri);
+            } finally {
+                reader.dispose();
+            }
+        }
     }
 }
