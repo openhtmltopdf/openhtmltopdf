@@ -4,11 +4,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -125,6 +127,41 @@ public class ResourceLimitsValuesTest {
 
             try (PDDocument doc = Loader.loadPDF(pdf(html))) {
                 assertEquals(1, doc.getNumberOfPages());
+            }
+        }
+    }
+
+    /**
+     * A gradient with a stop that is no color, such as an unknown side after
+     * "to", aborted the render with a NullPointerException. It is not drawn, like
+     * any invalid background image, and the rest of the page is.
+     */
+    @Test(timeout = 20_000)
+    public void testInvalidGradientsAreIgnored() throws IOException {
+        String[] gradients = {
+            "linear-gradient(to \"1111x\", red, blue)",
+            "linear-gradient(to sideways, red, blue)",
+            "linear-gradient(red, nocolor, blue)",
+            "linear-gradient(red, 'x', blue)",
+            "linear-gradient(red 10px, 20px)",
+            "repeating-linear-gradient(red, nocolor 10px, blue 20px)",
+            "radial-gradient(red, nocolor, blue)",
+            "repeating-radial-gradient(red 1px, nocolor 5px)",
+            "linear-gradient(to left)",
+            "radial-gradient(circle)",
+            "linear-gradient()"
+        };
+        for (String gradient : gradients) {
+            String html =
+                "<html><head><style>@page { size: 300px 300px; margin: 0 } body { margin: 0 }" +
+                " div { width: 200px; height: 50px; background-color: #00f; background-image: " + gradient + " }" +
+                "</style></head><body><div></div><p>after</p></body></html>";
+
+            try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+                BufferedImage image = new PDFRenderer(doc).renderImageWithDPI(0, 96);
+                assertEquals(gradient, 0x0000ff, image.getRGB(100, 25) & 0xffffff);
+                String text = new PDFTextStripper().getText(doc);
+                assertTrue(gradient, text.contains("after"));
             }
         }
     }

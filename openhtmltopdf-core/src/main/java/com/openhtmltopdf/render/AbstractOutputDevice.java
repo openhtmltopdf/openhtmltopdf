@@ -452,7 +452,9 @@ public abstract class AbstractOutputDevice implements OutputDevice {
 
                     Rectangle bounds = new Rectangle(xoff, yoff, bgImageContainer.width, bgImageContainer.height);
                     if (backgroundLinearGradient != null) {
-                        drawLinearGradient(backgroundLinearGradient, bounds);
+                        if (backgroundLinearGradient.isDrawable()) {
+                            drawLinearGradient(backgroundLinearGradient, bounds);
+                        }
                     } else if (backgroundRadialGradient.isDrawable()) {
                         drawRadialGradient(backgroundRadialGradient, bounds);
                     }

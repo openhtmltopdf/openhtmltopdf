@@ -87,6 +87,23 @@ public class FSLinearGradient {
     }
 
     /**
+     * @return whether every stop has a color. A stop that is not a color, such as an
+     * unknown keyword after "to", makes the gradient invalid, and it is not drawn.
+     */
+    public boolean isDrawable() {
+        return hasColors(_stopPoints);
+    }
+
+    static boolean hasColors(List<StopPoint> stops) {
+        for (StopPoint stop : stops) {
+            if (stop.getColor() == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * @return whether value is a color, which a gradient's arguments start with when
      * they give no direction, shape or position.
      */
