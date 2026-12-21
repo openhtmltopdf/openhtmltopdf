@@ -5,6 +5,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -17,7 +19,9 @@ import org.junit.runner.RunWith;
 import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.testlistener.PrintingRunner;
+import com.openhtmltopdf.util.Diagnostic;
 import com.openhtmltopdf.util.LimitExceededException;
+import com.openhtmltopdf.util.LogMessageId;
 
 /**
  * Small documents whose boxes, nested a few dozen levels deep, were built, laid out or
@@ -197,6 +201,35 @@ public class ResourceLimitsBoxLayoutTest {
         try (PDDocument doc = Loader.loadPDF(pdfFromDom(stackedRetries(40), limits))) {
             assertTrue(doc.getNumberOfPages() >= 1);
         }
+    }
+
+    /**
+     * A footnote area is laid out again for each footnote added to it. Those layouts
+     * are not retries and must not use up the budget, or a long document with many
+     * footnotes would ignore its page break rules from then on.
+     */
+    @Test(timeout = 20_000)
+    public void testManyFootnotesKeepTheRetryBudget() throws IOException {
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < 3000; i++) {
+            if (i % 5 == 0) {
+                body.append("<p>Text ");
+            }
+            body.append("word<span style='float: footnote'>Footnote ").append(i).append(" text.</span> ");
+            if (i % 5 == 4) {
+                body.append("</p>");
+            }
+        }
+        List<Diagnostic> logs = new ArrayList<>();
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withHtmlContent("<html><head><style>@page { size: A4; margin: 2cm }</style></head><body>" +
+            body + "</body></html>", null);
+        builder.withDiagnosticConsumer(logs::add);
+        builder.toStream(new ByteArrayOutputStream());
+        builder.run();
+
+        assertTrue("the retry budget was not used up",
+            logs.stream().noneMatch(d -> d.getLogMessageId() == LogMessageId.LogMessageId1Param.LAYOUT_RETRY_BUDGET_EXHAUSTED));
     }
 
     /**

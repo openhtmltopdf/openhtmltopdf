@@ -161,7 +161,7 @@ public class FootnoteManager {
             // our simple positioning may have resulted in split line boxes
             // over two pages. Layout will take care to avoid this.
             area.footnoteArea.reset(c);
-            area.footnoteArea.layout(c);
+            c.layoutUncounted(() -> area.footnoteArea.layout(c));
             area.footnoteArea.calcChildLocations();
 
             // The number of pages covered by this footnote area may have increased
@@ -186,7 +186,7 @@ public class FootnoteManager {
                 firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
                 area.footnoteArea.setAbsY(firstPage.getBottom() - actualFirstPageHeight);
                 area.footnoteArea.reset(c);
-                area.footnoteArea.layout(c);
+                c.layoutUncounted(() -> area.footnoteArea.layout(c));
                 area.footnoteArea.calcChildLocations();
                 clearFootnoteAreaPages(area);
                 firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
@@ -321,7 +321,7 @@ public class FootnoteManager {
         Boolean printOverride = c.getIsPrintOverride();
         c.setIsPrintOverride(false);
         try {
-            footnoteArea.layout(c);
+            c.layoutUncounted(() -> footnoteArea.layout(c));
         } finally {
             c.setIsPrintOverride(printOverride);
         }

@@ -123,6 +123,7 @@ public class LayoutContext implements CssContext {
 
     private long _firstLayouts = 0;
     private long _relayouts = 0;
+    private int _uncountedLayouts = 0;
     private boolean _warnedRelayoutBudget = false;
 
     private Layer _rootDocumentLayer;
@@ -718,10 +719,27 @@ public class LayoutContext implements CssContext {
      * @param again whether the box was laid out before in this run.
      */
     public void countLayout(boolean again) {
+        if (_uncountedLayouts > 0) {
+            return;
+        }
         if (again) {
             _relayouts++;
         } else {
             _firstLayouts++;
+        }
+    }
+
+    /**
+     * Lays out boxes without counting them for {@link #takeLayoutRetry()}: for layouts that
+     * are not retries, such as a footnote area laid out again for each footnote added to
+     * it, so that a document with many footnotes does not use up the budget of its retries.
+     */
+    public void layoutUncounted(Runnable layout) {
+        _uncountedLayouts++;
+        try {
+            layout.run();
+        } finally {
+            _uncountedLayouts--;
         }
     }
 
