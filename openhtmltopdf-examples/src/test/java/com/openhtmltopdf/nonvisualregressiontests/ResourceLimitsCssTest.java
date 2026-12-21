@@ -80,6 +80,36 @@ public class ResourceLimitsCssTest {
     }
 
     /**
+     * A custom property first reached past the nesting limit was kept as
+     * invalid, also for a later reference that reaches it directly.
+     */
+    @Test(timeout = 20_000)
+    public void testVarDepthLimitNotKept() throws IOException {
+        StringBuilder css = new StringBuilder(":root {");
+        for (int i = 0; i < 55; i++) {
+            css.append("--v").append(i).append(": var(--v").append(i + 1).append(");");
+        }
+        css.append("--v55: 1000px; }\n");
+        css.append("#a { height: var(--v0) } #b { height: var(--v50) }");
+
+        // #a is too deep and has no height; #b is 1000px high, four pages.
+        assertEquals(4, pages(HEAD + css + "</style></head><body><div id='a'></div><div id='b'></div></body></html>"));
+
+        // Such values are kept per level, so a fan-out past the limit stays fast.
+        css = new StringBuilder(":root {");
+        for (int i = 0; i < 70; i++) {
+            css.append("--v").append(i).append(':');
+            for (int j = 0; j < 10; j++) {
+                css.append(" var(--u, var(--v").append(i + 1).append("))");
+            }
+            css.append(';');
+        }
+        css.append("--v70: 0; }\n");
+        css.append("#a { margin: var(--v0) } #b { margin: var(--v30) } #c { margin: var(--v60) }");
+        assertEquals(1, pages(HEAD + css + "</style></head><body><div id='a'></div><div id='b'></div><div id='c'></div></body></html>"));
+    }
+
+    /**
      * Every nested element that declared a custom property copied all the
      * inherited ones, levels times properties. An element now keeps only its own
      * and refers to its parent's.

@@ -72,15 +72,25 @@ public final class CSSVariableSubstitution {
         private final String text;
         private final boolean resolved;
         private final int written;
+        private final boolean tooDeep;
 
         Result(String text, boolean resolved) {
-            this(text, resolved, 0);
+            this(text, resolved, 0, false);
         }
 
-        Result(String text, boolean resolved, int written) {
+        Result(String text, boolean resolved, int written, boolean tooDeep) {
             this.text = text;
             this.resolved = resolved;
             this.written = written;
+            this.tooDeep = tooDeep;
+        }
+
+        /**
+         * True if a fallback, here or nested in one, was nested past the depth
+         * limit: the same value reached less deep may resolve otherwise.
+         */
+        public boolean isTooDeep() {
+            return tooDeep;
         }
 
         /** The characters substitution wrote, also when it gave up. */
@@ -117,7 +127,7 @@ public final class CSSVariableSubstitution {
      */
     public static Result substitute(String valueText, NestedVarResolver resolver, int depth, int maxLength) {
         if (depth > MAX_DEPTH) {
-            return new Result(valueText, false);
+            return new Result(valueText, false, 0, true);
         }
         int limit = Math.min(maxLength, MAX_LENGTH);
 
@@ -129,8 +139,11 @@ public final class CSSVariableSubstitution {
         StringBuilder out = new StringBuilder(valueText.length());
         int pos = 0;
         boolean resolved = true;
-        // Characters written by the substitution of fallbacks.
-        int fallbackWritten = 0;
+        boolean tooDeep = false;
+        // Characters fallbacks wrote that are not in out: those of a fallback that
+        // gave up. They count against the limit, else every further fallback could
+        // write up to it again.
+        int discarded = 0;
 
         while (from >= 0) {
             out.append(valueText, pos, from);
@@ -152,22 +165,27 @@ public final class CSSVariableSubstitution {
 
             if (replacement == null) {
                 if (fallback != null) {
-                    Result fb = substitute(fallback.trim(), resolver, depth + 1, limit - out.length());
-                    fallbackWritten += fb.getWritten();
-                    if (!fb.isResolved()) {
+                    Result fb = substitute(fallback.trim(), resolver, depth + 1, limit - out.length() - discarded);
+                    tooDeep |= fb.isTooDeep();
+                    if (fb.isResolved()) {
+                        out.append(fb.getText());
+                    } else {
+                        // The value is invalid; the fallback's text is never used.
                         resolved = false;
+                        discarded += fb.getWritten();
                     }
-                    out.append(fb.getText());
                 } else {
                     // Undefined with no fallback: invalid at computed-value time.
                     resolved = false;
                 }
+            } else if (out.length() + discarded + replacement.length() > limit) {
+                return new Result(valueText, false, out.length() + discarded + replacement.length(), tooDeep);
             } else {
                 out.append(replacement);
             }
 
-            if (out.length() > limit) {
-                return new Result(valueText, false, out.length() + fallbackWritten);
+            if (out.length() + discarded > limit) {
+                return new Result(valueText, false, out.length() + discarded, tooDeep);
             }
 
             pos = close + 1;
@@ -175,10 +193,10 @@ public final class CSSVariableSubstitution {
         }
 
         out.append(valueText, pos, valueText.length());
-        if (out.length() > limit) {
-            return new Result(valueText, false, out.length() + fallbackWritten);
+        if (out.length() + discarded > limit) {
+            return new Result(valueText, false, out.length() + discarded, tooDeep);
         }
-        return new Result(out.toString(), resolved, out.length() + fallbackWritten);
+        return new Result(out.toString(), resolved, out.length() + discarded, tooDeep);
     }
 
     /**
