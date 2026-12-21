@@ -73,7 +73,14 @@ public class CounterFunction {
         for (Iterator<Integer> i = _counterValues.iterator(); i.hasNext();) {
             Integer value = i.next();
             sb.append(createCounterText(_listStyleType, value.intValue()));
-            if (i.hasNext()) sb.append(_separator);
+            if (i.hasNext()) {
+                // Only as much of the separator as fits: every element copied all of
+                // a long one.
+                int room = MAX_COUNTERS_LENGTH + 1 - sb.length();
+                if (room > 0) {
+                    sb.append(_separator, 0, Math.min(_separator.length(), room));
+                }
+            }
             if (sb.length() > MAX_COUNTERS_LENGTH) {
                 // Every nested element repeats all the levels above it, so the text
                 // of deep nesting or a long separator would grow with the square of the depth.
