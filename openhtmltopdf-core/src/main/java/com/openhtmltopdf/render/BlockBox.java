@@ -1652,7 +1652,7 @@ public class BlockBox extends Box {
                         // If adding a page break to satisfy widows property would
                         // break orphans constraint insert a page break at start.
                         setNeedPageClear(true);
-                    } else if (tryAgain) {
+                    } else if (tryAgain && !c.isInWidowsRelayout()) {
                         // Else, if we are allowed, lay out our line boxes with
                         // a page break inserted after breakAtLine.
                         // Index of the first line moved to the next page, so the last
@@ -1662,7 +1662,15 @@ public class BlockBox extends Box {
                         resetChildren(c);
                         removeAllChildren();
 
-                        layoutInlineChildren(c, contentStart, breakAtLine, false);
+                        // Blocks inside our lines, such as inline-blocks, are laid out
+                        // again too: they do not retry their own widows in there, or the
+                        // retries would multiply with the nesting depth.
+                        c.setInWidowsRelayout(true);
+                        try {
+                            layoutInlineChildren(c, contentStart, breakAtLine, false);
+                        } finally {
+                            c.setInWidowsRelayout(false);
+                        }
                     }
                 }
             }

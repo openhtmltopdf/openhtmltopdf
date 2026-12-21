@@ -533,9 +533,12 @@ public class FlowingColumnContainerBox extends BlockBox {
         _child.setAbsX(this.getAbsX());
         _child.setAbsY(this.getAbsY());
 
+        // Restore the override we found: columns nested in columns would otherwise
+        // switch pagination back on in the middle of the outer columns.
+        Boolean printOverride = c.getIsPrintOverride();
         c.setIsPrintOverride(false);
         _child.layout(c, contentStart);
-        c.setIsPrintOverride(null);
+        c.setIsPrintOverride(printOverride);
 
         int height = adjustUnbalanced(c, _child, (int) colGap, colWidth, colCount, this.getLeftMBP() + this.getX());
         _child.setHeight(0);

@@ -394,8 +394,10 @@ public class TableBox extends BlockBox {
     @Override
     protected void layoutChildren(LayoutContext c, int contentStart) {
         ensureChildren(c);
-        // If we have a running footer, we need its dimensions right away
-        boolean running = c.isPrint() && getStyle().isPaginateTable();
+        // If we have a running footer, we need its dimensions right away. Not while an
+        // enclosing table only measures its own header or footer: this layout is thrown
+        // away, and measuring at every level of nesting doubles the layouts per level.
+        boolean running = c.isPrint() && getStyle().isPaginateTable() && !c.isMeasuringRunningSection();
         if (running) {
             int headerHeight = layoutRunningHeader(c);
             int footerHeight = layoutRunningFooter(c);
@@ -476,9 +478,12 @@ public class TableBox extends BlockBox {
             TableSectionBox section = (TableSectionBox)getChild(0);
             if (section.isHeader()) {
                 c.setNoPageBreak(c.getNoPageBreak() + 1);
+                c.setMeasuringRunningSection(true);
 
                 section.initContainingLayer(c);
                 section.layout(c);
+
+                c.setMeasuringRunningSection(false);
 
                 // Reserve the FULL header height (including any row hidden on the
                 // first fragment) at continuation-page tops, even though the
@@ -502,9 +507,12 @@ public class TableBox extends BlockBox {
             TableSectionBox section = (TableSectionBox)getChild(getChildCount()-1);
             if (section.isFooter()) {
                 c.setNoPageBreak(c.getNoPageBreak() + 1);
+                c.setMeasuringRunningSection(true);
 
                 section.initContainingLayer(c);
                 section.layout(c);
+
+                c.setMeasuringRunningSection(false);
 
                 c.setExtraSpaceBottom(c.getExtraSpaceBottom() +
                         section.getHeight() +

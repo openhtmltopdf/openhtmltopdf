@@ -93,12 +93,27 @@ public class LayoutContext implements CssContext {
 
     private int _noPageBreak = 0;
 
+    /**
+     * How deep layout retries of one kind (page clears, cell relayouts) may nest.
+     * Ordinary documents nest them a level or two; a retry lays out its whole subtree
+     * again, so unbounded nesting costs time exponential in the depth.
+     */
+    public static final int MAX_NESTED_LAYOUT_RETRIES = 3;
+
     private Layer _rootDocumentLayer;
     private PageBox _page;
 
     private boolean _mayCheckKeepTogether = true;
 
     private boolean _inAvoidRunRelayout = false;
+
+    private int _pageClearRetryDepth = 0;
+
+    private int _cellRelayoutDepth = 0;
+
+    private boolean _measuringRunningSection = false;
+
+    private boolean _inWidowsRelayout = false;
 
     private boolean _lineBreakedBecauseOfNoWrap = false;
 
@@ -408,6 +423,13 @@ public class LayoutContext implements CssContext {
     	this.isPrintOverride = isPrint;
     }
 
+    /**
+     * @return true, false or null for no override.
+     */
+    public Boolean getIsPrintOverride() {
+        return this.isPrintOverride;
+    }
+
     public StyleTracker getFirstLinesTracker() {
         return _firstLines;
     }
@@ -546,6 +568,58 @@ public class LayoutContext implements CssContext {
 
     public void setInAvoidRunRelayout(boolean inAvoidRunRelayout) {
         _inAvoidRunRelayout = inAvoidRunRelayout;
+    }
+
+    /**
+     * How many page-clear retries of enclosing boxes are in progress. A page clear
+     * nested deeper than {@link #MAX_NESTED_LAYOUT_RETRIES} is not retried: each retry
+     * lays out the whole subtree again, so retries inside retries multiply with the
+     * nesting depth.
+     */
+    public int getPageClearRetryDepth() {
+        return _pageClearRetryDepth;
+    }
+
+    public void setPageClearRetryDepth(int depth) {
+        _pageClearRetryDepth = depth;
+    }
+
+    /**
+     * How many table cells are being laid out again for their vertical alignment
+     * around this point. As with page clears, deeper relayouts are not done.
+     */
+    public int getCellRelayoutDepth() {
+        return _cellRelayoutDepth;
+    }
+
+    public void setCellRelayoutDepth(int depth) {
+        _cellRelayoutDepth = depth;
+    }
+
+    /**
+     * Whether a paginated table is laying out its header or footer only to measure it.
+     * Paginated tables inside are then laid out without measuring their own header
+     * and footer, which would repeat the measurement at every level of nesting.
+     */
+    public boolean isMeasuringRunningSection() {
+        return _measuringRunningSection;
+    }
+
+    public void setMeasuringRunningSection(boolean measuring) {
+        _measuringRunningSection = measuring;
+    }
+
+    /**
+     * Whether a block is breaking its lines again to satisfy widows. Blocks laid out
+     * inside it, such as inline-blocks, then do not retry their own widows, which
+     * would multiply the layouts with the nesting depth.
+     */
+    public boolean isInWidowsRelayout() {
+        return _inWidowsRelayout;
+    }
+
+    public void setInWidowsRelayout(boolean inWidowsRelayout) {
+        _inWidowsRelayout = inWidowsRelayout;
     }
 
     public boolean isMayCheckKeepTogether() {
