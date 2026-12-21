@@ -87,6 +87,42 @@ public class ResourceLimitsValuesTest {
     }
 
     /**
+     * Each box tested the shadow pages from the first one up to its own: a page per
+     * page width for every box far to the side. A clipped box never made a page, so
+     * the page limit did not stop it either.
+     */
+    @Test(timeout = 5_000)
+    public void testClippedBoxesFarToTheSide() throws IOException {
+        String html =
+            "<html><head><style>@page { size: 100px 2000px; margin: 0; -fs-max-overflow-pages: 99999 } body { margin: 0 }" +
+            " .far { margin-left: 9000000px; width: 1px; height: 1px }</style></head>" +
+            "<body><div style='overflow: hidden; width: 100px'>" + repeat("<div class='far'></div>", 200) +
+            "</div>x</body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+            assertEquals(1, doc.getNumberOfPages());
+            assertEquals("x", new PDFTextStripper().getText(doc).trim());
+        }
+    }
+
+    /**
+     * Each layer far to the side had all shadow pages before its own collected and
+     * painted, layer by layer, though they share the same pages.
+     */
+    @Test(timeout = 5_000)
+    public void testManyLayersFarToTheSide() throws IOException {
+        String html =
+            "<html><head><style>@page { size: 100px 5000px; margin: 0; -fs-max-overflow-pages: 99999 } body { margin: 0 }" +
+            " .far { position: relative; margin-left: 2000000px; width: 1px; height: 1px }</style></head>" +
+            "<body>" + repeat("<div class='far'></div>", 4000) + "</body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+            // The base page and the 20,000 shadow pages up to the one with the layers.
+            assertEquals(20_001, doc.getNumberOfPages());
+        }
+    }
+
+    /**
      * Dotted and dashed decorations stepped by an int that overflowed for a huge
      * thickness, so the loop never ended; a wavy or dotted line across a huge box
      * drew millions of pieces, and a wavy one stopped advancing in float.
@@ -277,6 +313,14 @@ public class ResourceLimitsValuesTest {
             // The long footnote takes a few pages.
             assertTrue(String.valueOf(doc.getNumberOfPages()), doc.getNumberOfPages() < 20);
         }
+    }
+
+    private static String repeat(String s, int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            sb.append(s);
+        }
+        return sb.toString();
     }
 
     private static byte[] pdf(String html) throws IOException {
