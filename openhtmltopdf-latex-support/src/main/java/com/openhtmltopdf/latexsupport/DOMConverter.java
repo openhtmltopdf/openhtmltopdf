@@ -21,36 +21,49 @@ class DOMConverter {
 		String rawInputLaTeX = latexElement.getTextContent();
 		String inputLaTeX = rawInputLaTeX.replaceAll("(\r\n|\r|\n)", "\n");
 
-		String refusal = LaTeXLimits.check(inputLaTeX);
+		SnuggleEngine engine = createSnuggleEngine();
+		String refusal = LaTeXLimits.check(inputLaTeX, engine);
 		if (refusal != null) {
 			// SnuggleTeX would not finish or would overflow the stack; leave the element empty.
-			XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE,
-					"LaTeX not rendered: " + refusal);
-			while (latexElement.getChildNodes().getLength() != 0)
-				latexElement.removeChild(latexElement.getFirstChild());
+			notRendered(latexElement, refusal);
 			return;
 		}
 
-		SnuggleEngine engine = createSnuggleEngine();
 		SnuggleSession session = engine.createSession();
 		SnuggleInput input = new SnuggleInput(inputLaTeX, "LaTeX Element");
 
 		try {
 			session.parseInput(input);
+		} catch (StackOverflowError e) {
+			// A last resort for nesting the check above did not see; SnuggleTeX holds
+			// nothing but its own session, which is dropped.
+			notRendered(latexElement, "nested too deeply for the parser");
+			return;
 		} catch (Exception e) {
 			throw new IOException("Error while parsing: " + rawInputLaTeX + ": " + e.getMessage(), e);
 		}
 
-		while (latexElement.getChildNodes().getLength() != 0)
-			latexElement.removeChild(latexElement.getFirstChild());
+		clear(latexElement);
 
 		DOMOutputOptions options = new DOMOutputOptions();
 		options.setErrorOutputOptions(DOMOutputOptions.ErrorOutputOptions.XHTML);
 		try {
 			session.buildDOMSubtree(latexElement, options);
+		} catch (StackOverflowError e) {
+			notRendered(latexElement, "nested too deeply to build");
 		} catch (Exception e) {
 			throw new IOException("Error while building DOM for: " + rawInputLaTeX + ": " + e.getMessage(), e);
 		}
+	}
+
+	private static void notRendered(Element latexElement, String reason) {
+		XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE, "LaTeX not rendered: " + reason);
+		clear(latexElement);
+	}
+
+	private static void clear(Element latexElement) {
+		while (latexElement.getChildNodes().getLength() != 0)
+			latexElement.removeChild(latexElement.getFirstChild());
 	}
 
 	private StylesheetManager getStylesheetManager() {

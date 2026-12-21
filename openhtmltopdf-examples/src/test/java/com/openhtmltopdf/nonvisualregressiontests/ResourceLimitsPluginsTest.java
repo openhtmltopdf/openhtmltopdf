@@ -307,6 +307,38 @@ public class ResourceLimitsPluginsTest {
     }
 
     /**
+     * The check before SnuggleTeX missed commands it defines and expands: starred
+     * names, names with spaces in the braces and names pasted together from a
+     * definition and its argument.
+     */
+    @Test(timeout = 30_000)
+    public void testLatexMacroNamesAsSnuggleTeXReadsThem() throws IOException {
+        assertLatexRenders("\\newcommand{\\x*}{\\x*\\x*} $\\x*$");
+        assertLatexRenders("\\newcommand{ \\x }{\\x\\x} $\\x$");
+        assertLatexRenders("\\newcommand{\\m}[1]{\\new#1{\\x}{\\x\\x}} \\m{command} $\\x$");
+    }
+
+    /**
+     * Arguments of built-in commands without braces, and a \right in each group that
+     * cancelled the count of the group, nested without limit and overflowed the stack.
+     */
+    @Test(timeout = 30_000)
+    public void testLatexDeepNestingWithoutBraces() throws IOException {
+        assertLatexRenders("$" + repeat("\\sqrt", 5000) + "x$");
+        assertLatexRenders("$" + repeat("\\frac 12", 5000) + "x$");
+        assertLatexRenders("$" + repeat("\\not", 5000) + "x$");
+        assertLatexRenders("$" + repeat("\\sqrt{\\right.", 5000) + "x" + repeat("}", 5000) + "$");
+    }
+
+    private static String repeat(String s, int times) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < times; i++) {
+            sb.append(s);
+        }
+        return sb.toString();
+    }
+
+    /**
      * A bar chart with 50,000 data items took minutes to draw.
      */
     @Test(timeout = 30_000)
