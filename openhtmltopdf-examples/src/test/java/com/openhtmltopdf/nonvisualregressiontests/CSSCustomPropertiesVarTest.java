@@ -409,4 +409,31 @@ public class CSSCustomPropertiesVarTest {
             "</style></head><body><div id=\"x\">X</div></body></html>");
         assertColor("x", 7, 7, 7);
     }
+
+    @Test
+    public void ownCustomPropertiesOverInheritedOnes() throws IOException {
+        // Each element keeps only its own custom properties and looks up the rest
+        // through its ancestors; initial hides an inherited one, inherit keeps it.
+        layoutHtml("<html><head><style>" +
+            "#a { --c: rgb(10, 20, 30); --d: rgb(40, 50, 60); }" +
+            "#b { --x: 1; }" +
+            "#c { --c: initial; --d: inherit; color: var(--c, rgb(70, 80, 90)); background-color: var(--d); }" +
+            "#d { --e: 2; color: var(--c, rgb(1, 1, 1)); background-color: var(--d); }" +
+            "</style></head><body><div id=\"a\"><div id=\"b\"><div id=\"c\"><div id=\"d\">X</div></div></div></div></body></html>");
+        assertColor("c", 70, 80, 90);
+        assertColorOf("c", CSSName.BACKGROUND_COLOR, 40, 50, 60);
+        assertColor("d", 1, 1, 1);
+        assertColorOf("d", CSSName.BACKGROUND_COLOR, 40, 50, 60);
+    }
+
+    @Test
+    public void cycleHiddenByFallbackIsInvalid() throws IOException {
+        // --a and --b depend on each other, so both are invalid at computed-value
+        // time even though --b has a fallback (CSS Variables, 2.3).
+        layoutHtml("<html><head><style>" +
+            "#x { --a: var(--b); --b: var(--a, rgb(9, 9, 9)); color: var(--b); background-color: var(--a, rgb(4, 5, 6)); }" +
+            "</style></head><body style=\"color: rgb(1, 2, 3)\"><div id=\"x\">X</div></body></html>");
+        assertColor("x", 1, 2, 3);
+        assertColorOf("x", CSSName.BACKGROUND_COLOR, 4, 5, 6);
+    }
 }

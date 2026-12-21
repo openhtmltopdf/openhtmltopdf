@@ -26,11 +26,9 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
@@ -111,12 +109,24 @@ public class CalculatedStyle {
     private CalculatedStyle _parent;
 
     /**
-     * This element's effective CSS custom properties ({@code --*}), keyed by
-     * name and holding raw (possibly {@code var()}-containing) value text. It is
-     * the parent's map overlaid with this element's own custom declarations, so
-     * custom properties inherit by default. Read-only after {@link #derive}.
+     * This element's effective CSS custom properties ({@code --*}): its own
+     * custom declarations over its parent's, so custom properties inherit by
+     * default. Shared with the parent when the element declares none.
      */
-    private Map<String, String> _customProperties = Collections.emptyMap();
+    private CustomProperties _customProperties = CustomProperties.NONE;
+
+    /**
+     * Characters var() substitution may still write for this element, see
+     * {@link #MAX_VAR_SUBSTITUTION}.
+     */
+    private int _varBudget = MAX_VAR_SUBSTITUTION;
+
+    /**
+     * The characters var() substitution may write for one element, 512K: a few
+     * values of the longest allowed. Each value is limited on its own, but an
+     * element can use many of them, and every element substitutes anew.
+     */
+    private static final int MAX_VAR_SUBSTITUTION = 1 << 19;
 
     private BorderPropertySet _border;
     private RectPropertySet _margin;
@@ -791,33 +801,66 @@ public class CalculatedStyle {
     }
 
     /**
-     * Builds {@link #_customProperties}: the inherited map overlaid with this
+     * Builds {@link #_customProperties}: the inherited ones overlaid with this
      * element's own {@code --*} declarations (handling initial/inherit/unset).
      */
     private void deriveCustomProperties(CascadedStyle matched) {
         Map<String, CustomPropertyDeclaration> own = matched.getCustomProperties();
-        Map<String, String> inherited =
-                _parent != null ? _parent._customProperties : Collections.<String, String>emptyMap();
+        CustomProperties inherited =
+                _parent != null ? _parent._customProperties : CustomProperties.NONE;
 
         if (own.isEmpty()) {
-            // Share the parent's map; it is treated as read-only.
+            // Share the parent's; they are read-only.
             _customProperties = inherited;
             return;
         }
 
-        Map<String, String> map = new HashMap<>(inherited);
+        // Only the own declarations: copying the inherited ones on every level
+        // took the number of levels times the number of properties.
+        Map<String, String> map = new HashMap<>();
         for (CustomPropertyDeclaration decl : own.values()) {
             String raw = decl.getValueText().trim();
             if (raw.equalsIgnoreCase("initial")) {
                 // Custom property initial value is the guaranteed-invalid value.
-                map.remove(decl.getName());
+                map.put(decl.getName(), null);
             } else if (raw.equalsIgnoreCase("inherit") || raw.equalsIgnoreCase("unset")) {
                 // Custom properties inherit, so both keep the inherited value.
             } else {
                 map.put(decl.getName(), decl.getValueText());
             }
         }
-        _customProperties = map;
+        _customProperties = map.isEmpty() ? inherited : new CustomProperties(inherited, map);
+    }
+
+    /**
+     * The custom properties of an element: its own over its parent's, and the
+     * values resolved so far, which hold for every element sharing them.
+     */
+    private static final class CustomProperties {
+        static final CustomProperties NONE = new CustomProperties(null, Collections.<String, String>emptyMap());
+
+        /** Marks a resolved value that is invalid at computed-value time. */
+        static final String INVALID = new String("invalid");
+
+        final CustomProperties parent;
+        /** Own raw values; null for one set to initial. */
+        final Map<String, String> own;
+        /** Values with var() substituted, or INVALID; null until one is resolved. */
+        Map<String, String> resolved;
+
+        CustomProperties(CustomProperties parent, Map<String, String> own) {
+            this.parent = parent;
+            this.own = own;
+        }
+
+        String raw(String name) {
+            for (CustomProperties p = this; p != null; p = p.parent) {
+                if (p.own.containsKey(name)) {
+                    return p.own.get(name);
+                }
+            }
+            return null;
+        }
     }
 
     /**
@@ -878,9 +921,10 @@ public class CalculatedStyle {
      * this element's environment, or returns {@code null} if any is unresolved.
      */
     private String substitutePendingVar(PendingVarPropertyDeclaration pd) {
-        Set<String> resolving = new HashSet<>();
+        List<String> resolving = new ArrayList<>();
         CSSVariableSubstitution.Result result = CSSVariableSubstitution.substitute(
-                pd.getValueText(), name -> resolveCustomProperty(name, resolving));
+                pd.getValueText(), (name, depth) -> resolveCustomProperty(name, depth, resolving), 0, _varBudget);
+        _varBudget -= Math.min(_varBudget, result.getWritten());
 
         if (!result.isResolved()) {
             XRLog.log(Level.INFO, LogMessageId.LogMessageId2Param.CSS_PARSE_GENERIC_MESSAGE,
@@ -894,27 +938,60 @@ public class CalculatedStyle {
 
     /**
      * Resolves a custom property name to its fully-substituted value text, or
-     * {@code null} if it is undefined or part of a reference cycle.
+     * {@code null} if it is undefined, part of a reference cycle, nested too
+     * deep or too long. Resolved values are kept: a property referring to
+     * another several times took time and memory exponential in the chain.
      */
-    private String resolveCustomProperty(String name, Set<String> resolving) {
-        String raw = _customProperties.get(name);
-        if (raw == null || resolving.contains(name)) {
+    private String resolveCustomProperty(String name, int depth, List<String> resolving) {
+        CustomProperties env = _customProperties;
+        String raw = env.raw(name);
+        if (raw == null) {
             return null;
         }
         if (!CSSVariableSubstitution.containsVar(raw)) {
             return raw;
         }
-        resolving.add(name);
-        try {
-            CSSVariableSubstitution.Result r = CSSVariableSubstitution.substitute(
-                    raw, n -> resolveCustomProperty(n, resolving));
-            return r.isResolved() ? r.getText() : null;
-        } finally {
-            // Remove on exit so a name is blocked only while on the current
-            // resolution stack (a real cycle), not after it has resolved once:
-            // a value like "var(--a) var(--a)" must still resolve the second use.
-            resolving.remove(name);
+        if (env.resolved == null) {
+            env.resolved = new HashMap<>();
         }
+        int onStack = resolving.indexOf(name);
+        if (onStack >= 0) {
+            // A cycle: every property on it is invalid at computed-value time.
+            for (int i = onStack; i < resolving.size(); i++) {
+                env.resolved.put(resolving.get(i), CustomProperties.INVALID);
+            }
+            return null;
+        }
+        String known = env.resolved.get(name);
+        if (known != null) {
+            return known == CustomProperties.INVALID ? null : known;
+        }
+        if (_varBudget <= 0) {
+            return null;
+        }
+
+        // The stack holds a name only while it is resolved, so a value like
+        // "var(--a) var(--a)" is no cycle.
+        resolving.add(name);
+        CSSVariableSubstitution.Result r;
+        try {
+            r = CSSVariableSubstitution.substitute(
+                    raw, (n, d) -> resolveCustomProperty(n, d, resolving), depth, _varBudget);
+        } finally {
+            resolving.remove(resolving.size() - 1);
+        }
+        _varBudget -= Math.min(_varBudget, r.getWritten());
+
+        if (env.resolved.get(name) == CustomProperties.INVALID) {
+            // Found to be on a cycle meanwhile.
+            return null;
+        }
+        if (_varBudget <= 0) {
+            // Out of budget for this element, which says nothing of the value.
+            return null;
+        }
+        env.resolved.put(name, r.isResolved() ? r.getText() : CustomProperties.INVALID);
+        return r.isResolved() ? r.getText() : null;
     }
 
     private static CSSParser newVarCssParser() {

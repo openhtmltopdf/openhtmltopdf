@@ -143,4 +143,40 @@ public class CSSVariableSubstitutionTest {
         // The string closes at the quote, so the adjacent var( is a real function.
         assertEquals("\"abc\"Z", resolved("\"abc\"var(--x)", resolver("--x", "Z")));
     }
+
+    @Test
+    public void tooLongValueIsUnresolved() {
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 25_000; i++) {
+            big.append("abcd");
+        }
+        // One copy is allowed, together they pass the length limit.
+        assertTrue(CSSVariableSubstitution.substitute("var(--a)", resolver("--a", big.toString())).isResolved());
+        assertFalse(CSSVariableSubstitution.substitute("var(--a) var(--a)", resolver("--a", big.toString())).isResolved());
+    }
+
+    @Test
+    public void maxLengthIsHonoured() {
+        Result r = CSSVariableSubstitution.substitute("var(--a) var(--a)", (name, depth) -> "12345", 0, 8);
+        assertFalse(r.isResolved());
+        assertTrue(r.getWritten() > 8);
+        assertEquals("12345 12345", CSSVariableSubstitution.substitute(
+                "var(--a) var(--a)", (name, depth) -> "12345", 0, 20).getText());
+    }
+
+    @Test
+    public void depthIsPassedOnAndLimited() {
+        // Every reference is one level deeper; past the limit it is unresolved.
+        int[] deepest = new int[1];
+        CSSVariableSubstitution.NestedVarResolver chain = new CSSVariableSubstitution.NestedVarResolver() {
+            @Override
+            public String resolve(String name, int depth) {
+                deepest[0] = Math.max(deepest[0], depth);
+                Result r = CSSVariableSubstitution.substitute("var(--next)", this, depth, Integer.MAX_VALUE);
+                return r.isResolved() ? r.getText() : null;
+            }
+        };
+        assertFalse(CSSVariableSubstitution.substitute("var(--a)", chain, 0, Integer.MAX_VALUE).isResolved());
+        assertEquals(51, deepest[0]);
+    }
 }
