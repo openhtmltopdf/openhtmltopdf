@@ -52,7 +52,8 @@ public final class Idents {
     /**
      * Regex pattern, CSS lengths, a length must have a unit, unless it is zero
      */
-    private final static String RCSS_LENGTH = "((0$)|((" + RCSS_NUMBER + ")+" + "((em)|(ex)|(px)|(cm)|(mm)|(in)|(pt)|(pc)|(%))))";
+    // One number: repeating it let a long run of digits split up in exponentially many ways.
+    private final static String RCSS_LENGTH = "((0$)|((" + RCSS_NUMBER + ")" + "((em)|(ex)|(px)|(cm)|(mm)|(in)|(pt)|(pc)|(%))))";
 
     /**
      * Pattern instance, for CSS lengths

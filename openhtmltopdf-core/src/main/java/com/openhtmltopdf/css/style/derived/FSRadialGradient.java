@@ -220,9 +220,10 @@ public class FSRadialGradient {
     }
 
     /**
-     * @return whether there is anything to draw: two stops and an ellipse that is not flat.
+     * @return whether there is anything to draw: two stops, each with a color, and an
+     * ellipse that is not flat.
      */
     public boolean isDrawable() {
-        return stopPoints.size() >= 2 && radiusX > 0 && radiusY > 0;
+        return stopPoints.size() >= 2 && radiusX > 0 && radiusY > 0 && FSLinearGradient.hasColors(stopPoints);
     }
 }

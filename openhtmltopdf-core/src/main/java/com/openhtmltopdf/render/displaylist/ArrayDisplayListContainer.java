@@ -14,9 +14,10 @@ public class ArrayDisplayListContainer extends DisplayListContainer {
     public ArrayDisplayListContainer(int startPage, int endPage) {
         this.pageInstructions = new ArrayList<>(endPage - startPage + 1);
         this.startPage = startPage;
+        PageBudget budget = new PageBudget(endPage - startPage + 1);
         
         for (int i = 0; i < endPage - startPage + 1; i++) {
-            this.pageInstructions.add(new DisplayListPageContainer(null));
+            this.pageInstructions.add(new DisplayListPageContainer(null, budget));
         }
     }
     

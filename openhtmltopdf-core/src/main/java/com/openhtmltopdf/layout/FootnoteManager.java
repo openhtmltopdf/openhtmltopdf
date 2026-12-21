@@ -271,6 +271,8 @@ public class FootnoteManager {
         if (footnote == null) {
             footnote = createFootnoteArea(c, page);
             createdArea = true;
+        } else {
+            page = areaFirstPage(footnote, page);
         }
 
         footnoteBody.setContainingBlock(footnote.footnoteArea.getContainingBlock());
@@ -292,6 +294,16 @@ public class FootnoteManager {
         positionFootnoteArea(c, footnote, page, lineHeight, true);
 
         c.setIsInFloatBottom(false);
+    }
+
+    /**
+     * The page an area starts on, when the given page is one of the pages it
+     * continues on. Positioned from such a page instead, the area would move one
+     * page down, reserve the next page, and a line moving past the reserved pages
+     * would push it along page after page.
+     */
+    private static PageBox areaFirstPage(FootnoteArea area, PageBox page) {
+        return area.pages != null && area.pages.indexOf(page) > 0 ? area.pages.get(0) : page;
     }
 
     /**
@@ -329,7 +341,7 @@ public class FootnoteManager {
                 area.footnoteArea.layout(c);
                 c.setIsPrintOverride(null);
 
-                positionFootnoteArea(c, area, page, lineHeight, true);
+                positionFootnoteArea(c, area, areaFirstPage(area, page), lineHeight, true);
 
                 c.setIsInFloatBottom(false);
             } else {

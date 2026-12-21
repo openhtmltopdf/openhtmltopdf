@@ -811,7 +811,7 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
                 // allow (issue 290). Cut it down to what can show on this page; a
                 // stroke becomes its outline first, so the dash phase stays intact.
                 if (drawType == GraphicsOperation.STROKE) {
-                    device = _stroke.createStrokedShape(device);
+                    device = strokeNearPage(device);
                     drawType = GraphicsOperation.FILL;
                 }
                 Area clipped = new Area(device);
@@ -887,6 +887,138 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
                 _cp.clipNonZero();
             _cp.newPath();
         }
+    }
+
+    // Dashes of one stroke outlined in full; issue 290's boxes, dozens of pages
+    // long, have a few thousand. Beyond, only the parts near the page are outlined.
+    private static final int MAX_OUTLINED_DASHES = 100_000;
+
+    /**
+     * The outline of the current stroke along a device space path. A dashed stroke
+     * far past the page would be one shape per dash, millions for a dotted border
+     * of a huge box, so then only the parts of the path near the page are outlined,
+     * each with the dash phase of where it starts along the path.
+     */
+    private Shape strokeNearPage(Shape device) {
+        BasicStroke stroke = (BasicStroke) _stroke;
+        float[] dash = stroke.getDashArray();
+        double period = 0;
+        if (dash != null) {
+            for (float d : dash) {
+                period += d;
+            }
+        }
+        if (!(period > 0) || pathLength(device) / period <= MAX_OUTLINED_DASHES) {
+            return stroke.createStrokedShape(device);
+        }
+
+        Rectangle2D window = pageAreaWithMargin();
+        double grow = stroke.getLineWidth();
+        window.setRect(window.getX() - grow, window.getY() - grow,
+                window.getWidth() + 2 * grow, window.getHeight() + 2 * grow);
+
+        Path2D.Double result = new Path2D.Double();
+        Path2D.Double part = null;
+        double partStart = 0;
+        double dist = 0;
+        double startX = 0, startY = 0, curX = 0, curY = 0;
+        double[] coords = new double[6];
+
+        for (PathIterator it = new FlatteningPathIterator(device.getPathIterator(null), 0.05); !it.isDone(); it.next()) {
+            int type = it.currentSegment(coords);
+            if (type == PathIterator.SEG_MOVETO) {
+                // Java's dashing starts over with each subpath.
+                appendStroked(result, part, stroke, partStart, period);
+                part = null;
+                startX = curX = coords[0];
+                startY = curY = coords[1];
+                dist = 0;
+                continue;
+            }
+            double x = type == PathIterator.SEG_CLOSE ? startX : coords[0];
+            double y = type == PathIterator.SEG_CLOSE ? startY : coords[1];
+            double len = Math.hypot(x - curX, y - curY);
+            double[] t = clipSegment(curX, curY, x, y, window);
+            if (t == null) {
+                appendStroked(result, part, stroke, partStart, period);
+                part = null;
+            } else {
+                double ax = curX + t[0] * (x - curX), ay = curY + t[0] * (y - curY);
+                double bx = curX + t[1] * (x - curX), by = curY + t[1] * (y - curY);
+                if (part == null || t[0] > 0) {
+                    appendStroked(result, part, stroke, partStart, period);
+                    part = new Path2D.Double();
+                    part.moveTo(ax, ay);
+                    partStart = dist + t[0] * len;
+                }
+                part.lineTo(bx, by);
+                if (t[1] < 1) {
+                    appendStroked(result, part, stroke, partStart, period);
+                    part = null;
+                }
+            }
+            dist += len;
+            curX = x;
+            curY = y;
+        }
+        appendStroked(result, part, stroke, partStart, period);
+        return result;
+    }
+
+    private static void appendStroked(Path2D result, Path2D part, BasicStroke stroke, double start, double period) {
+        if (part == null) {
+            return;
+        }
+        float phase = (float) ((stroke.getDashPhase() + start) % period);
+        BasicStroke from = new BasicStroke(stroke.getLineWidth(), stroke.getEndCap(), stroke.getLineJoin(),
+                stroke.getMiterLimit(), stroke.getDashArray(), phase);
+        result.append(from.createStrokedShape(part), false);
+    }
+
+    private static double pathLength(Shape s) {
+        double length = 0;
+        double startX = 0, startY = 0, curX = 0, curY = 0;
+        double[] coords = new double[6];
+        for (PathIterator it = new FlatteningPathIterator(s.getPathIterator(null), 1); !it.isDone(); it.next()) {
+            int type = it.currentSegment(coords);
+            if (type == PathIterator.SEG_MOVETO) {
+                startX = curX = coords[0];
+                startY = curY = coords[1];
+            } else {
+                double x = type == PathIterator.SEG_CLOSE ? startX : coords[0];
+                double y = type == PathIterator.SEG_CLOSE ? startY : coords[1];
+                length += Math.hypot(x - curX, y - curY);
+                curX = x;
+                curY = y;
+            }
+        }
+        return length;
+    }
+
+    /**
+     * The part of the line from (x0, y0) to (x1, y1) inside r, as the parameters
+     * {t0, t1} along it (Liang-Barsky), or null when none is inside.
+     */
+    private static double[] clipSegment(double x0, double y0, double x1, double y1, Rectangle2D r) {
+        double dx = x1 - x0, dy = y1 - y0;
+        double[] p = { -dx, dx, -dy, dy };
+        double[] q = { x0 - r.getMinX(), r.getMaxX() - x0, y0 - r.getMinY(), r.getMaxY() - y0 };
+        double t0 = 0, t1 = 1;
+        for (int i = 0; i < 4; i++) {
+            if (p[i] == 0) {
+                if (q[i] < 0) {
+                    return null;
+                }
+            } else {
+                double t = q[i] / p[i];
+                if (p[i] < 0) {
+                    t0 = Math.max(t0, t);
+                } else {
+                    t1 = Math.min(t1, t);
+                }
+            }
+        }
+        return t0 <= t1 ? new double[] { t0, t1 } : null;
     }
 
     /**

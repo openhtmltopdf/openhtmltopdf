@@ -27,6 +27,8 @@ import com.openhtmltopdf.render.LineBox;
 import com.openhtmltopdf.render.PageBox;
 import com.openhtmltopdf.render.RenderingContext;
 import com.openhtmltopdf.render.OperatorSetClip;
+import com.openhtmltopdf.util.LimitExceededException;
+import com.openhtmltopdf.util.ThreadCtx;
 
 public class PagedBoxCollector {
 
@@ -252,6 +254,7 @@ public class PagedBoxCollector {
 	private final List<PageBox> pages;
 	private final PageFinder finder;
 	private final int startPage;
+	private int shadowPagesCreated;
 	
 	/**
 	 * A more efficient paged box collector that can only find boxes on pages minPage to
@@ -492,6 +495,8 @@ public class PagedBoxCollector {
      */
 	private PageResult getOrCreateShadowPage(PageResult basePage, int shadowPageNumber) {
 	    while (shadowPageNumber >= basePage.shadowPages().size()) {
+	        // Shadow pages are real pages, so they count against the page limit with the base pages.
+	        checkPageLimit(pages.size() + (long) ++shadowPagesCreated);
 	        basePage.addShadowPage(new PageResult());
 	    }
 	    
@@ -1150,6 +1155,18 @@ public class PagedBoxCollector {
     
 
     /**
+     * Throws once the document needs more pages, base and shadow pages together,
+     * than RenderLimits.getMaxPageCount() allows.
+     */
+    static void checkPageLimit(long pageCount) {
+        int maxPages = ThreadCtx.limits().getMaxPageCount();
+        if (pageCount > maxPages) {
+            throw new LimitExceededException(
+                    "The document needs more than " + maxPages + " pages, the limit of RenderLimits.getMaxPageCount()");
+        }
+    }
+
+    /**
      * Returns the pages a layer appears on including inserted overflow pages.
      * Takes into account any transform and overflow hidden clipping.
      */
@@ -1167,6 +1184,7 @@ public class PagedBoxCollector {
         int lastPage = finder.findPageAdjusted(c, (int) bounds.getMaxY());
         
         List<PageInfo> result = new ArrayList<>();
+        long shadowPages = 0;
         
         for (int i = firstPage; i <= lastPage; i++) {
             result.add(new PageInfo(i, PageInfo.BASE_PAGE));
@@ -1178,6 +1196,8 @@ public class PagedBoxCollector {
                 int shadowPageCount = Math.max(maxXShadowPage, minXShadowPage);
                 shadowPageCount = Math.min(shadowPageCount, pages.get(i).getMaxInsertedPages());
                 
+                shadowPages += shadowPageCount;
+                checkPageLimit(pages.size() + shadowPages);
                 for (int j = 0; j < shadowPageCount; j++) {
                     result.add(new PageInfo(i, j));
                 }

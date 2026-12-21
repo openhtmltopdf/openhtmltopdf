@@ -46,6 +46,7 @@ import com.openhtmltopdf.layout.Layer;
 import com.openhtmltopdf.layout.LayoutContext;
 import com.openhtmltopdf.newtable.TableBox;
 import com.openhtmltopdf.render.simplepainter.SimplePainter;
+import com.openhtmltopdf.util.LimitExceededException;
 import com.openhtmltopdf.util.ThreadCtx;
 
 public class PageBox {
@@ -294,8 +295,15 @@ public class PageBox {
     }
 
     public void setTopAndBottom(CssContext cssCtx, int top) {
+        long bottom = (long) top + getContentHeight(cssCtx);
+        if (bottom > Integer.MAX_VALUE) {
+            // A wrapped bottom would sit above the top, and pages would be added
+            // without ever reaching a position.
+            throw new LimitExceededException(
+                    "The pages of the document are too tall to lay out: they end past " + Integer.MAX_VALUE + " dots");
+        }
         _top = top;
-        _bottom = top + getContentHeight(cssCtx);
+        _bottom = (int) bottom;
     }
 
     public int getPaintingBottom() {
@@ -394,7 +402,8 @@ public class PageBox {
      * The maximum number of shadow pages to insert for cut-off content.
      */
     public int getMaxInsertedPages() {
-        return getStyle().fsMaxOverflowPages();
+        // No more than the document may have pages at all; the collectors throw past the limit.
+        return Math.min(getStyle().fsMaxOverflowPages(), ThreadCtx.limits().getMaxPageCount());
     }
     
     /**
