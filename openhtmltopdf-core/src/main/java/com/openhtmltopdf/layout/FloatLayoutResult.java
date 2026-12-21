@@ -31,6 +31,7 @@ import com.openhtmltopdf.render.BlockBox;
 public class FloatLayoutResult {
     private boolean _pending;
     private BlockBox _block;
+    private boolean _laidOut;
     
     public boolean isPending() {
         return _pending;
@@ -38,6 +39,18 @@ public class FloatLayoutResult {
 
     public void setPending(boolean pending) {
         _pending = pending;
+    }
+
+    /**
+     * Whether a pending float keeps the layout it already has and is only moved
+     * below the line.
+     */
+    public boolean isLaidOut() {
+        return _laidOut;
+    }
+
+    public void setLaidOut(boolean laidOut) {
+        _laidOut = laidOut;
     }
 
     public BlockBox getBlock() {

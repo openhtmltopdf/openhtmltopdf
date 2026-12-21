@@ -90,6 +90,26 @@ public class Layer {
     private boolean _isolated;
 
     /**
+     * Set while an absolute child is laid out only to measure its height, or is laid
+     * out again to avoid a page break. Layers created meanwhile inherit it, see
+     * {@link #_inMeasureLayout} and {@link #_inAvoidRetry}.
+     */
+    private boolean _measuringChild;
+    private boolean _retryingChild;
+
+    /**
+     * This layer is part of a layout that only measures an absolute ancestor and is
+     * thrown away: its absolute children are laid out in the final layout only.
+     */
+    private final boolean _inMeasureLayout;
+
+    /**
+     * This layer is part of a retry of an absolute ancestor with page-break-inside:
+     * avoid: its own absolute children are laid out once, not retried again.
+     */
+    private final boolean _inAvoidRetry;
+
+    /**
      * Creates the root layer.
      */
     public Layer(BlockBox master, CssContext c) {
@@ -122,6 +142,8 @@ public class Layer {
         master.setContainingLayer(this);
         _hasLocalTransform = master.getStyle().hasTransform();
         _hasFixedAncester = (parent != null && parent._hasFixedAncester) || master.getStyle().isFixed();
+        _inMeasureLayout = parent != null && (parent._inMeasureLayout || parent._measuringChild);
+        _inAvoidRetry = parent != null && (parent._inAvoidRetry || parent._retryingChild);
     }
     
     /** 
@@ -282,7 +304,12 @@ public class Layer {
             	} else if (which == ZERO && !child.isZIndexAuto() && child.getZIndex() == 0) {
             		result.add(child);
             	}
-                result.addAll(child.collectLayers(which));
+                if (!child.getMaster().getStyle().isFixed()) {
+                    // A fixed layer paints its own descendant layers. Collecting them here
+                    // as well painted a layer once per fixed ancestor, which doubles with
+                    // each level of nested fixed boxes.
+                    result.addAll(child.collectLayers(which));
+                }
             }
         }
 
@@ -424,7 +451,9 @@ public class Layer {
     }
 
     public void finish(LayoutContext c) {
-        if (c.isPrint()) {
+        // Nested absolute children laid out in every layout pass of each ancestor
+        // multiplied the work with each level of nesting.
+        if (c.isPrint() && !_inMeasureLayout) {
             layoutAbsoluteChildren(c);
         }
 
@@ -445,11 +474,13 @@ public class Layer {
                     layoutAbsoluteChild(c, child);
                     
                     if (!isFixed &&
+                        !_inAvoidRetry &&
                         child.getMaster().getStyle().isAvoidPageBreakInside() &&
                         child.getMaster().crossesPageBreak(c)) {
                         
                         BlockBox master = child.getMaster();
                         
+                        _retryingChild = true;
                         master.reset(c);
                         master.setNeedPageClear(true);
                         
@@ -459,6 +490,7 @@ public class Layer {
                             master.reset(c);
                             layoutAbsoluteChild(c, child);
                         }
+                        _retryingChild = false;
                     }
                     
                     child.setRequiresLayout(false);
@@ -511,7 +543,12 @@ public class Layer {
             // repeatedly will converge on the correct position,
             // so just guess for now
             c.reInit(true);
-            master.layout(c);
+            _measuringChild = true;
+            try {
+                master.layout(c);
+            } finally {
+                _measuringChild = false;
+            }
 
             BoxDimensions before = master.getBoxDimensions();
             master.reset(c);

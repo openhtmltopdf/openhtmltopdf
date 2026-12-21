@@ -338,8 +338,21 @@ public class InlineBoxing {
                        contentStart, openInlineBoxes, iBMap, minimumLineHeight, markerData, pendingFloats,
                        hasFirstLinePEs, lineOffset);
 
-               child.reset(c);
-               layoutInlineBlockContent(c, box, child, initialY);
+               if (c.isLayingOutOnce()) {
+                   // Nested in a float or inline-block laid out again: keep this layout.
+                   c.countSkippedRelayout();
+               } else {
+                   // Floats and inline-blocks nested inside are laid out once: laying
+                   // them out again as well, at every level, doubled the work with
+                   // each level of nesting.
+                   child.reset(c);
+                   c.setLayingOutOnce(true);
+                   try {
+                       layoutInlineBlockContent(c, box, child, initialY);
+                   } finally {
+                       c.setLayingOutOnce(false);
+                   }
+               }
            }
 
            if (current.layoutBox == null) {
@@ -1350,7 +1363,7 @@ public class InlineBoxing {
 
         if (pendingFloats.size() > 0) {
             for (FloatLayoutResult layoutResult : pendingFloats) {
-                LayoutUtil.layoutFloated(c, current, layoutResult.getBlock(), maxAvailableWidth, null);
+                LayoutUtil.layoutPendingFloat(c, current, layoutResult, maxAvailableWidth);
                 current.addNonFlowContent(layoutResult.getBlock());
             }
             pendingFloats.clear();
