@@ -25,6 +25,9 @@ import java.util.List;
 import com.openhtmltopdf.css.constants.IdentValue;
 
 public class CounterFunction {
+    // Characters of one counters() text; "1.2.3.4" of real numbering has a handful.
+    private static final int MAX_COUNTERS_LENGTH = 1000;
+
     private IdentValue _listStyleType;
     private int _counterValue;
     private List<Integer> _counterValues;
@@ -71,6 +74,11 @@ public class CounterFunction {
             Integer value = i.next();
             sb.append(createCounterText(_listStyleType, value.intValue()));
             if (i.hasNext()) sb.append(_separator);
+            if (sb.length() > MAX_COUNTERS_LENGTH) {
+                // Every nested element repeats all the levels above it, so the text
+                // of deep nesting or a long separator would grow with the square of the depth.
+                return sb.substring(0, MAX_COUNTERS_LENGTH);
+            }
         }
         return sb.toString();
     }

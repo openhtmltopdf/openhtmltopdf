@@ -214,6 +214,10 @@ public abstract class AbstractOutputDevice implements OutputDevice {
         drawDecorationLine(c, decoration, edge.x, iB.getAbsY() + decoration.getOffset(), edge.width);
     }
 
+    // Dots, dashes or half waves per decoration line; a wider line is drawn solid.
+    // A line across a page has a few hundred.
+    private static final int MAX_DECORATION_SEGMENTS = 10_000;
+
     /**
      * Draws a line of text-decoration in its style, from x along width, with its top
      * at y.
@@ -227,16 +231,26 @@ public abstract class AbstractOutputDevice implements OutputDevice {
             fillRect(x, y, width, t);
             fillRect(x, y + 2 * t, width, t);
         } else if (style == IdentValue.DOTTED || style == IdentValue.DASHED) {
-            int on = style == IdentValue.DOTTED ? t : 3 * t;
-            int off = style == IdentValue.DOTTED ? t : 2 * t;
-            for (int pos = 0; pos < width; pos += on + off) {
-                fillRect(x + pos, y, Math.min(on, width - pos), t);
+            // In long: five times a huge thickness overflows an int.
+            long on = style == IdentValue.DOTTED ? t : 3L * t;
+            long period = style == IdentValue.DOTTED ? 2L * t : 5L * t;
+            if (width / period >= MAX_DECORATION_SEGMENTS) {
+                fillRect(x, y, width, t);
+                return;
+            }
+            for (long pos = 0; pos < width; pos += period) {
+                fillRect((int) (x + pos), y, (int) Math.min(on, width - pos), t);
             }
         } else if (style == IdentValue.WAVY) {
             // Waves about as big as Chrome's: per unit of the thickness, at least one
             // pixel, half a wave 5.5 long and 6 high from crest to trough.
             float unit = Math.max(t, c.getDotsPerPixel());
             float half = 5.5f * unit;
+            if (width / half >= MAX_DECORATION_SEGMENTS) {
+                // Also keeps pos below where adding half to it no longer changes it.
+                fillRect(x, y, width, t);
+                return;
+            }
             float amplitude = 3f * unit;
             float mid = y + t / 2f;
             java.awt.geom.GeneralPath path = new java.awt.geom.GeneralPath();

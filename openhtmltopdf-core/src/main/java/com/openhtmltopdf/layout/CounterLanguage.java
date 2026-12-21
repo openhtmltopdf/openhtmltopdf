@@ -2,6 +2,11 @@ package com.openhtmltopdf.layout;
 
 public class CounterLanguage {
     static String toRoman(int val) {
+        if (val < 1 || val > 3999) {
+            // Outside the range of roman numerals, decimal as CSS Counter Styles say;
+            // a huge value would be a run of millions of Ms.
+            return Integer.toString(val);
+        }
         int[] ints = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
         String[] nums = {"M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"};
         StringBuilder sb = new StringBuilder();
@@ -32,7 +37,8 @@ public class CounterLanguage {
         String valStr = String.valueOf(val);
 
         for (char digit : valStr.toCharArray()) {
-            arabicNumber.append(arabicDigits[digit - '0']);
+            // The minus sign of a negative value is kept.
+            arabicNumber.append(digit == '-' ? digit : arabicDigits[digit - '0']);
         }
 
         return arabicNumber.toString();

@@ -119,11 +119,15 @@ public class FSLinearGradient {
             return stops;
         }
 
-        int startRepeat = (int) Math.floor((from - first) / period);
-        int endRepeat = (int) Math.ceil((to - first) / period);
-        if ((long) (endRepeat - startRepeat) * stops.size() > MAX_REPEATED_STOPS) {
+        // In double: a hair's period overflows an int, and the difference wrapped
+        // round to look small.
+        double start = Math.floor((from - first) / period);
+        double end = Math.ceil((to - first) / period);
+        if (!((end - start) * stops.size() <= MAX_REPEATED_STOPS)) {
             return stops;
         }
+        int startRepeat = (int) start;
+        int endRepeat = (int) end;
 
         List<StopPoint> result = new ArrayList<>();
         for (int k = startRepeat; k < endRepeat; k++) {
