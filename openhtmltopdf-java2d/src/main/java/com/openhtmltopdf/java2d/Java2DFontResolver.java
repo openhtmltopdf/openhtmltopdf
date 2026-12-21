@@ -102,10 +102,16 @@ public class Java2DFontResolver implements FontResolver {
                 _supplier = null; // We only try once.
 
                 try {
-                    // Suppliers that can not identify their font have a null cache key, in which
-                    // case the font is created without being cached.
-                    _font = FontCache.getTrueTypeFont(
-                            _cacheFonts ? supplier.cacheKey() : null, supplier.lastModified(), supplier);
+                    if (_cacheFonts && supplier instanceof FontFaceFontSupplier) {
+                        // A font of the document: loaded through the user agent, with its
+                        // checks, every time, and cached by its content.
+                        _font = FontCache.getTrueTypeFontByContent(supplier);
+                    } else {
+                        // Suppliers that can not identify their font have a null cache key, in which
+                        // case the font is created without being cached.
+                        _font = FontCache.getTrueTypeFont(
+                                _cacheFonts ? supplier.cacheKey() : null, supplier.lastModified(), supplier);
+                    }
                 } catch (IOException|FontFormatException e) {
                     XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.EXCEPTION_JAVA2D_COULD_NOT_LOAD_FONT, e);
                     return false;

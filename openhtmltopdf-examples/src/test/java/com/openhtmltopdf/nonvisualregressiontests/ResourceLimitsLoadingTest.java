@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -36,6 +37,10 @@ import org.w3c.dom.Element;
 import com.openhtmltopdf.extend.FSStream;
 import com.openhtmltopdf.java2d.api.BufferedImagePageProcessor;
 import com.openhtmltopdf.java2d.api.Java2DRendererBuilder;
+import com.openhtmltopdf.java2d.image.AWTFSImage;
+import com.openhtmltopdf.java2d.image.ImageReplacedElement;
+import com.openhtmltopdf.java2d.image.ImageUtil;
+import com.openhtmltopdf.layout.SharedContext;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
 import com.openhtmltopdf.outputdevice.helper.RenderLimits;
@@ -44,6 +49,7 @@ import com.openhtmltopdf.svgsupport.BatikSVGDrawer;
 import com.openhtmltopdf.swing.NaiveUserAgent;
 import com.openhtmltopdf.testlistener.PrintingRunner;
 import com.openhtmltopdf.util.LimitExceededException;
+import com.openhtmltopdf.util.ThreadCtx;
 
 /**
  * Loading resources: small documents that used to hang the render, exhaust the heap
@@ -498,6 +504,291 @@ public class ResourceLimitsLoadingTest {
         assertEquals(6, limits.getMaxResourceTime());
         assertEquals(7, limits.getMaxDocumentDepth());
         assertEquals(RenderLimits.DEFAULT.getMaxPageCount(), limits.getMaxPageCount());
+    }
+
+    /**
+     * The JDK opens file: URLs with the host "~" or "localhost", with any port or user,
+     * as local files, yet only those without a host were checked to be regular files.
+     * A path the platform can not represent threw out of the render.
+     */
+    @Test(timeout = 20_000)
+    public void testFifoBehindLocalHostIsNotOpened() throws Exception {
+        File dir = Files.createTempDirectory("fifo").toFile();
+        File fifo = new File(dir, "fifo");
+        try {
+            boolean made;
+            try {
+                made = new ProcessBuilder("mkfifo", fifo.getAbsolutePath()).start().waitFor() == 0;
+            } catch (IOException noMkfifo) {
+                made = false;
+            }
+            Assume.assumeTrue("mkfifo is available", made);
+
+            String path = fifo.toURI().getRawPath();
+            String html = "<html><head>" + PAGE + "</head><body>" +
+                "<img src='file://~" + path + "'/>" +
+                "<img src='file://LocalHost:80" + path + "'/>" +
+                "<img src='file://user@localhost" + path + "'/>" +
+                "<img src='jar:file://~" + path + "!/x.png'/>" +
+                "<img src='file:///a%00b'/>" +
+                "</body></html>";
+
+            try (PDDocument doc = Loader.loadPDF(pdf(html, null))) {
+                assertEquals(1, doc.getNumberOfPages());
+            }
+        } finally {
+            fifo.delete();
+            dir.delete();
+        }
+    }
+
+    /**
+     * The time limit of a resource started with its first byte: each redirect cost up
+     * to the full timeouts again. Opening, with every redirect, now counts against the
+     * same time limit.
+     */
+    @Test(timeout = 20_000)
+    public void testOpeningCountsAgainstResourceTime() throws IOException {
+        try (TestServer server = new TestServer((path, out) -> {
+            if (path.startsWith("/hop")) {
+                int hop = Integer.parseInt(path.substring(4));
+                Thread.sleep(400);
+                String location = hop < 5 ? "/hop" + (hop + 1) : "/png";
+                out.write(("HTTP/1.0 302 Found\r\nLocation: " + location + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            } else {
+                png(out);
+            }
+        })) {
+            String html = "<html><head>" + PAGE + "</head><body>" +
+                "<img style='width: 50px; height: 50px' src='" + server.url("/hop0") + "'/>" +
+                "</body></html>";
+
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.withHtmlContent(html, null);
+            builder.useHttpStreamImplementation(new NaiveUserAgent.DefaultHttpStreamFactory(1000, 1000));
+            builder.useRenderLimits(RenderLimits.DEFAULT.withMaxResourceTime(1000));
+            ByteArrayOutputStream os = new ByteArrayOutputStream();
+            builder.toStream(os);
+            builder.run();
+
+            assertFalse("the redirects ran out of time", isInked(os.toByteArray()));
+            assertTrue("no redirect after the time is up", server.requests.size() <= 4);
+        }
+    }
+
+    /**
+     * Headers sent a byte at a time never hit the read timeout, and the time limit
+     * only applied to the content, so the render waited for as long as the server
+     * kept sending. They are now cut off when the time is up.
+     */
+    @Test(timeout = 20_000)
+    public void testDrippingHeadersAreCutOff() throws IOException {
+        try (TestServer server = new TestServer((path, out) -> {
+            out.write("HTTP/1.0 200 OK\r\nX-Slow: ".getBytes(StandardCharsets.US_ASCII));
+            while (true) {
+                out.write('x');
+                out.flush();
+                Thread.sleep(100);
+            }
+        })) {
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.withHtmlContent("<html><body><img src='" + server.url("/drip-headers") + "'/></body></html>", null);
+            builder.useHttpStreamImplementation(new NaiveUserAgent.DefaultHttpStreamFactory(1000, 1000));
+            builder.useRenderLimits(RenderLimits.DEFAULT.withMaxResourceTime(1000));
+            builder.toStream(new ByteArrayOutputStream());
+            builder.run();
+        }
+    }
+
+    /**
+     * A redirect target that timed out while its content was read was remembered by
+     * the URI first asked for, so other URIs redirecting to the same silent host each
+     * cost the timeout again.
+     */
+    @Test(timeout = 20_000)
+    public void testTimedOutRedirectTargetIsRemembered() throws IOException {
+        try (TestServer silent = new TestServer((path, out) -> {
+                 out.write("HTTP/1.0 200 OK\r\nContent-Type: image/png\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                 out.flush();
+                 Thread.sleep(60_000);
+             });
+             TestServer one = new TestServer((path, out) -> redirect(out, silent.url("/one")));
+             TestServer two = new TestServer((path, out) -> redirect(out, silent.url("/two")));
+             TestServer three = new TestServer((path, out) -> redirect(out, silent.url("/three")))) {
+            String html = "<html><body>" +
+                "<img src='" + one.url("/a.png") + "'/>" +
+                "<img src='" + two.url("/b.png") + "'/>" +
+                "<img src='" + three.url("/c.png") + "'/>" +
+                "</body></html>";
+
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.withHtmlContent(html, null);
+            builder.useHttpStreamImplementation(new NaiveUserAgent.DefaultHttpStreamFactory(1000, 500));
+            builder.toStream(new ByteArrayOutputStream());
+            builder.run();
+
+            assertEquals("the silent host is asked once", 1, silent.requests.size());
+        }
+    }
+
+    /**
+     * An image found to be an SVG was checked as an SVG at the URI asked for, not at the
+     * one a redirect led to.
+     */
+    @Test(timeout = 30_000)
+    public void testRedirectedSniffedSvgIsChecked() throws IOException {
+        try (TestServer svgHost = new TestServer((path, out) -> {
+                 byte[] svg = SVG.getBytes(StandardCharsets.UTF_8);
+                 out.write(("HTTP/1.0 200 OK\r\nContent-Type: image/png\r\nContent-Length: " + svg.length + "\r\n\r\n")
+                         .getBytes(StandardCharsets.US_ASCII));
+                 out.write(svg);
+             });
+             TestServer redirector = new TestServer((path, out) -> redirect(out, svgHost.url("/image.png")))) {
+            List<String> svgChecks = Collections.synchronizedList(new ArrayList<>());
+            BiPredicate<String, ExternalResourceType> noSvgFromSvgHost = (uri, type) -> {
+                if (type == ExternalResourceType.XML_SVG) {
+                    svgChecks.add(uri);
+                    return !uri.startsWith(svgHost.url("/"));
+                }
+                return true;
+            };
+
+            String html = "<html><head>" + PAGE + "</head><body>" +
+                "<div style='width: 50px; height: 50px; background-image: url(" + redirector.url("/image.png") + ")'></div>" +
+                "</body></html>";
+
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.withHtmlContent(html, null);
+            builder.useSVGDrawer(new BatikSVGDrawer());
+            builder.useExternalResourceAccessControl(noSvgFromSvgHost, ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI);
+            builder.useExternalResourceAccessControl(noSvgFromSvgHost, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
+            ByteArrayOutputStream os = new ByteArrayOutputStream();
+            builder.toStream(os);
+            builder.run();
+
+            assertTrue("the final URI was checked as SVG", svgChecks.contains(svgHost.url("/image.png")));
+            assertFalse("the SVG is not drawn", isInked(os.toByteArray()));
+        }
+    }
+
+    /**
+     * The Java2D font cache keyed fonts of documents on their URI, so a later render
+     * used a cached font without checking where its redirect led, or its size limit.
+     */
+    @Test(timeout = 30_000)
+    public void testCachedFontRedirectIsChecked() throws IOException {
+        byte[] karla;
+        try (InputStream in = ResourceLimitsLoadingTest.class.getResourceAsStream("/visualtest/html/fonts/Karla-Bold.ttf")) {
+            karla = OpenUtilForTest.readAll(in);
+        }
+        try (TestServer server = new TestServer((path, out) -> {
+            if (path.equals("/font.ttf")) {
+                out.write(("HTTP/1.0 200 OK\r\nContent-Length: " + karla.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                out.write(karla);
+            } else {
+                redirect(out, "/font.ttf");
+            }
+        })) {
+            String html = "<html><head><style>@page { size: 100px 100px; margin: 0 }" +
+                " @font-face { font-family: redirected; src: url('" + server.url("/redirect") + "') }" +
+                " body { font-family: redirected }</style></head><body>x</body></html>";
+
+            java2d(html, (uri, type) -> true);
+
+            List<String> seen = Collections.synchronizedList(new ArrayList<>());
+            java2d(html, (uri, type) -> {
+                seen.add(uri);
+                return !uri.endsWith("/font.ttf");
+            });
+
+            synchronized (seen) {
+                assertTrue("the redirect target was checked: " + seen, seen.stream().anyMatch(uri -> uri.endsWith("/font.ttf")));
+            }
+            assertEquals("the refused target was not fetched again", 1, server.count("/font.ttf"));
+        }
+    }
+
+    /**
+     * A renderer whose construction failed, such as for a document past the depth
+     * limit, left its shared context, and so its limits, registered with the thread.
+     */
+    @Test(timeout = 20_000)
+    public void testFailedRendererLeavesNoThreadState() throws Exception {
+        RenderLimits lower = RenderLimits.DEFAULT.withMaxDocumentDepth(100).withMaxImagePixels(77);
+        try {
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.withW3cDocument(nestedTables(66), null);
+            builder.useRenderLimits(lower);
+            builder.toStream(new ByteArrayOutputStream());
+            builder.run();
+            fail("expected the depth limit to refuse the document");
+        } catch (LimitExceededException expected) {
+            // 200 is past 100.
+        }
+        assertEquals(RenderLimits.DEFAULT.getMaxImagePixels(), ThreadCtx.limits().getMaxImagePixels());
+
+        try {
+            Java2DRendererBuilder builder = new Java2DRendererBuilder();
+            builder.withW3cDocument(nestedTables(66), null);
+            builder.useRenderLimits(lower);
+            builder.toPageProcessor(new BufferedImagePageProcessor(BufferedImage.TYPE_INT_RGB, 1.0)).runFirstPage();
+            fail("expected the depth limit to refuse the document in Java2D");
+        } catch (LimitExceededException expected) {
+            // As above.
+        }
+        assertEquals(RenderLimits.DEFAULT.getMaxImagePixels(), ThreadCtx.limits().getMaxImagePixels());
+    }
+
+    /**
+     * In Java2D, a side of 0 kept the image's own side when scaled, while the pixel
+     * limit was checked with the 0, so any image could be stretched past the limit
+     * along the other side.
+     */
+    @Test(timeout = 20_000)
+    public void testZeroSideImageInJava2D() {
+        long limit = 1_000_000;
+        SharedContext context = new SharedContext();
+        context.setRenderLimits(RenderLimits.DEFAULT.withMaxImagePixels(limit));
+        context.registerWithThread();
+        try {
+            BufferedImage image = new BufferedImage(100, 100, BufferedImage.TYPE_INT_ARGB);
+
+            BufferedImage scaled = ImageUtil.getScaledInstance(image, 0, 20_000);
+            assertTrue("not scaled past the limit: " + scaled.getWidth() + " x " + scaled.getHeight(),
+                (long) scaled.getWidth() * scaled.getHeight() <= limit);
+
+            ImageReplacedElement element = new ImageReplacedElement(image, 0, 20_000);
+            Image drawn = element.getImage();
+            assertTrue("not scaled past the limit: " + drawn.getWidth(null) + " x " + drawn.getHeight(null),
+                (long) drawn.getWidth(null) * drawn.getHeight(null) <= limit);
+            assertEquals("takes the size it would have", 100, element.getIntrinsicWidth());
+            assertEquals("takes the size it would have", 20_000, element.getIntrinsicHeight());
+
+            AWTFSImage fsImage = (AWTFSImage) AWTFSImage.createImage(image);
+            fsImage.scale(0, 20_000);
+            assertTrue("not scaled past the limit: " + fsImage.getImage().getWidth() + " x " + fsImage.getImage().getHeight(),
+                (long) fsImage.getImage().getWidth() * fsImage.getImage().getHeight() <= limit);
+            assertEquals(20_000, fsImage.getHeight());
+        } finally {
+            ThreadCtx.cleanup();
+        }
+    }
+
+    private static void redirect(OutputStream out, String location) throws IOException {
+        out.write(("HTTP/1.0 302 Found\r\nLocation: " + location + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+    }
+
+    /** Reads a stream to its end. */
+    private static final class OpenUtilForTest {
+        static byte[] readAll(InputStream in) throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                out.write(buffer, 0, n);
+            }
+            return out.toByteArray();
+        }
     }
 
     /**

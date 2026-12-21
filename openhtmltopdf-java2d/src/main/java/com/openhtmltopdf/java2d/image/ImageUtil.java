@@ -131,8 +131,13 @@ public class ImageUtil {
             return orgImage;
         }
 
-        w = (opt.getTargetWidth() <= 0 ? w : opt.getTargetWidth());
-        h = (opt.getTargetHeight() <= 0 ? h : opt.getTargetHeight());
+        w = scaledSide(opt.getTargetWidth(), w);
+        h = scaledSide(opt.getTargetHeight(), h);
+
+        if (exceedsPixelLimit(w, h)) {
+            // The size comes from CSS: rather than allocate gigabytes, leave the image as it is.
+            return orgImage;
+        }
 
         Scaler scaler = qual.get(opt.getDownscalingHint());
         opt.setTargetWidth(w);
@@ -171,23 +176,14 @@ public class ImageUtil {
     }
 
     /**
-     * Utility method to convert an AWT Image to a BufferedImage. Size is preserved, BufferedImage is compatible
-     * with current display device.
-     *
-     * @param awtImg image to convert; if already a BufferedImage, returned unmodified
-     * @param type   the type of BufferedImage to create; see
-     *               {@link java.awt.image.BufferedImage#BufferedImage(int,int,int)}
-     * @return BufferedImage with same content.
-     */
-    /**
      * Whether an image scaled to this size would have more pixels than
      * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxImagePixels()}. The
      * size comes from CSS, so a tiny image could otherwise be scaled to gigabytes.
-     * Logs a warning if so.
+     * Logs a warning if so. A size that is not a number, or negative, counts as too large.
      */
-    public static boolean exceedsPixelLimit(int width, int height) {
+    public static boolean exceedsPixelLimit(double width, double height) {
         long max = ThreadCtx.limits().getMaxImagePixels();
-        if ((double) width * height > max) {
+        if (!(width >= 0 && height >= 0 && width * height <= max)) {
             XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE,
                 "An image scaled to " + width + " x " + height + " pixels is larger than the limit of " +
                 max + " pixels");
@@ -196,6 +192,32 @@ public class ImageUtil {
         return false;
     }
 
+    /**
+     * The size {@link #getScaledInstance(BufferedImage, int, int)} scales an image of the given
+     * size to: a target of 0 or less keeps that side of the image.
+     */
+    static int scaledSide(int target, int current) {
+        return target <= 0 ? current : target;
+    }
+
+    /**
+     * Whether scaling an image of the given size to the target size, as
+     * {@link #getScaledInstance(BufferedImage, int, int)} does, would make an image past the
+     * pixel limit, see {@link #exceedsPixelLimit(double, double)}.
+     */
+    public static boolean scaledExceedsPixelLimit(int width, int height, int targetWidth, int targetHeight) {
+        return exceedsPixelLimit(scaledSide(targetWidth, width), scaledSide(targetHeight, height));
+    }
+
+    /**
+     * Utility method to convert an AWT Image to a BufferedImage. Size is preserved, BufferedImage is compatible
+     * with current display device.
+     *
+     * @param awtImg image to convert; if already a BufferedImage, returned unmodified
+     * @param type   the type of BufferedImage to create; see
+     *               {@link java.awt.image.BufferedImage#BufferedImage(int,int,int)}
+     * @return BufferedImage with same content.
+     */
     public static BufferedImage convertToBufferedImage(Image awtImg, int type) {
         BufferedImage bimg;
         if (awtImg instanceof BufferedImage) {

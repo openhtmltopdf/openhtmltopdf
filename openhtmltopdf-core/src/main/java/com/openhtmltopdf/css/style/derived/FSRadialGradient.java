@@ -221,9 +221,11 @@ public class FSRadialGradient {
 
     /**
      * @return whether there is anything to draw: two stops, each with a color, and an
-     * ellipse that is not flat.
+     * ellipse that is neither flat nor infinite.
      */
     public boolean isDrawable() {
-        return stopPoints.size() >= 2 && radiusX > 0 && radiusY > 0 && FSLinearGradient.hasColors(stopPoints);
+        return stopPoints.size() >= 2 &&
+               radiusX > 0 && radiusY > 0 && !Float.isInfinite(radiusX) && !Float.isInfinite(radiusY) &&
+               FSLinearGradient.hasColors(stopPoints);
     }
 }

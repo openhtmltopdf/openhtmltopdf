@@ -302,6 +302,10 @@ public class PdfBoxRenderer implements Closeable, PageSupplier {
 
             OpenUtil.closeQuietly(fontResolver);
 
+            // The shared context was registered with the thread, and close() is never
+            // called on a renderer that was not built, such as for a document too deep.
+            OpenUtil.tryQuietly(ThreadCtx::cleanup);
+
             throw e;
         }
     }

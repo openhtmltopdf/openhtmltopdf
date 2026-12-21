@@ -119,6 +119,33 @@ public class FontCache {
     }
 
     /**
+     * Returns the true type font supplied by the given supplier, keyed on a hash of the bytes
+     * it supplies, like {@link #getTrueTypeFont(byte[])}. The supplier is asked every time, so
+     * whatever it checks on the way, such as the access control of a render, is checked every
+     * time too; only the created font is shared.
+     *
+     * @return the font, or null if the supplier did not supply a stream.
+     */
+    public static Font getTrueTypeFontByContent(FSSupplier<InputStream> streamSupplier)
+            throws IOException, FontFormatException {
+        InputStream is = streamSupplier.supply();
+
+        if (is == null) {
+            // The supplier has already logged why.
+            return null;
+        }
+
+        byte[] bytes;
+        try {
+            bytes = OpenUtil.readAll(is);
+        } finally {
+            OpenUtil.closeQuietly(is);
+        }
+
+        return getTrueTypeFont(bytes);
+    }
+
+    /**
      * Returns the true type font supplied by the given supplier, keyed on
      * {@link FSSupplier#cacheKey()}.
      */

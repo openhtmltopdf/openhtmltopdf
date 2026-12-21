@@ -4,6 +4,7 @@ import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Rectangle;
 import java.awt.Shape;
+import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 
@@ -46,21 +47,28 @@ public class FittedImageReplacedElement extends ImageReplacedElement {
         Rectangle2D target = ObjectFit.destination(
                 c, box.getStyle(), contentBounds, _natural.getWidth(), _natural.getHeight());
 
-        int width = (int) Math.round(target.getWidth());
-        int height = (int) Math.round(target.getHeight());
+        // Checked before rounding to int: a huge size would wrap round to a small one.
+        double targetWidth = target.getWidth();
+        double targetHeight = target.getHeight();
 
-        if (width <= 0 || height <= 0) {
+        if (!(targetWidth >= 0.5 && targetHeight >= 0.5) ||
+            Double.isInfinite(targetWidth) || Double.isInfinite(targetHeight)) {
             return;
         }
 
-        if (ImageUtil.exceedsPixelLimit(width, height)) {
+        if (ImageUtil.exceedsPixelLimit(targetWidth, targetHeight)) {
             // Too large to scale in memory: let the graphics scale it while drawing.
             Shape clip = g.getClip();
             g.clip(contentBounds);
-            g.drawImage(_natural, (int) Math.round(target.getX()), (int) Math.round(target.getY()), width, height, null);
+            AffineTransform toTarget = AffineTransform.getTranslateInstance(target.getX(), target.getY());
+            toTarget.scale(targetWidth / _natural.getWidth(), targetHeight / _natural.getHeight());
+            g.drawImage(_natural, toTarget, null);
             g.setClip(clip);
             return;
         }
+
+        int width = (int) Math.round(targetWidth);
+        int height = (int) Math.round(targetHeight);
 
         if (_scaled == null || _scaled.getWidth(null) != width || _scaled.getHeight(null) != height) {
             _scaled = width == _natural.getWidth() && height == _natural.getHeight() ?

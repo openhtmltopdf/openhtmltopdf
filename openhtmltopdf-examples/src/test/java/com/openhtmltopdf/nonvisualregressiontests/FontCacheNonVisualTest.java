@@ -131,6 +131,24 @@ public class FontCacheNonVisualTest {
         assertNotSame(FontCache.getTrueTypeFont(supplier), FontCache.getTrueTypeFont(supplier));
     }
 
+    /**
+     * Fonts of a document are supplied every time, so that the checks of each render apply,
+     * and still end up as one font instance.
+     */
+    @Test
+    public void testStreamByContentIsSuppliedEveryTime() throws IOException, FontFormatException {
+        byte[] karla = font(KARLA);
+        int[] supplied = new int[1];
+        FSSupplier<InputStream> supplier = () -> {
+            supplied[0]++;
+            return new ByteArrayInputStream(karla);
+        };
+
+        assertSame(FontCache.getTrueTypeFontByContent(supplier), FontCache.getTrueTypeFontByContent(supplier));
+        assertEquals(2, supplied[0]);
+        assertNull(FontCache.getTrueTypeFontByContent(() -> null));
+    }
+
     @Test
     public void testMissingFontIsNotSupplied() throws IOException, FontFormatException {
         FSSupplier<InputStream> supplier = new FSSupplier<InputStream>() {
