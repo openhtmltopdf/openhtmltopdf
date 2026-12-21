@@ -27,6 +27,9 @@ public class OpenHtmlDocumentLoader extends DocumentLoader {
 
     @Override
     public Document loadDocument(String uri) throws IOException {
+        if (userAgentCallback == null) {
+            throw new IOException("No user agent to load " + uri);
+        }
         String resolved = uri;
         try {
             // special handling of relative uri in case of file protocol, we receive something like "file:file.svg"
@@ -39,6 +42,10 @@ public class OpenHtmlDocumentLoader extends DocumentLoader {
             }
         } catch (URISyntaxException uriSyntaxException) {
             XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.EXCEPTION_URI_SYNTAX_WHILE_LOADING_EXTERNAL_SVG_RESOURCE, uri, uriSyntaxException);
+        }
+
+        if (resolved == null) {
+            throw new IOException("Could not resolve " + uri);
         }
 
         Document cached = checkCache(resolved);

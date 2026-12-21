@@ -1,10 +1,13 @@
 package com.openhtmltopdf.svgsupport;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.zip.GZIPInputStream;
 
 import org.apache.batik.anim.dom.SVGDOMImplementation;
 import org.apache.batik.bridge.UserAgent;
@@ -14,6 +17,7 @@ import org.apache.batik.util.ParsedURLProtocolHandler;
 
 import com.openhtmltopdf.extend.UserAgentCallback;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
+import com.openhtmltopdf.util.ThreadCtx;
 
 /**
  * Loads the external resources of an SVG through the user agent of the render, so that
@@ -22,7 +26,8 @@ import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
  * <p>Batik opens images, stylesheets, fonts, color profiles and referenced documents with
  * {@link ParsedURL}, whose protocol handlers are global. They are wrapped once: while one
  * of our SVGs is built or painted on a thread (see {@link #enter}), every URL Batik parses
- * on that thread is opened through this loader. At any other time the original handlers
+ * on that thread is opened through this loader, and a compressed resource is inflated
+ * within the resource size limit. At any other time the original handlers
  * are used unchanged, so other users of Batik in the same JVM are not affected.</p>
  */
 final class BatikResourceLoader {
@@ -103,6 +108,71 @@ final class BatikResourceLoader {
             throw new IOException("Could not load " + resolved);
         }
         return new Loaded(resolved, bytes);
+    }
+
+    /**
+     * The stream, inflated if it is gzip compressed (an .svgz), as Batik's
+     * {@link ParsedURL#checkGZIP} does, but no further than
+     * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxResourceSize()}:
+     * a small compressed file can inflate a thousandfold.
+     */
+    static InputStream checkGzip(InputStream raw) throws IOException {
+        InputStream in = raw.markSupported() ? raw : new BufferedInputStream(raw);
+        in.mark(2);
+        int b0 = in.read();
+        int b1 = in.read();
+        in.reset();
+        if (b0 != 0x1f || b1 != 0x8b) {
+            return in;
+        }
+        return new LimitedInputStream(new GZIPInputStream(in), ThreadCtx.limits().getMaxResourceSize());
+    }
+
+    private static final class LimitedInputStream extends FilterInputStream {
+        private final long limit;
+        private long count;
+
+        LimitedInputStream(InputStream in, long limit) {
+            super(in);
+            this.limit = limit;
+        }
+
+        private void counted(long n) throws IOException {
+            if (n > 0) {
+                count += n;
+                if (count > limit) {
+                    throw new IOException("Compressed SVG resource inflates to more than " + limit + " bytes");
+                }
+            }
+        }
+
+        @Override
+        public int read() throws IOException {
+            int b = super.read();
+            if (b >= 0) {
+                counted(1);
+            }
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int n = super.read(b, off, len);
+            counted(n);
+            return n;
+        }
+
+        @Override
+        public long skip(long n) throws IOException {
+            long skipped = super.skip(n);
+            counted(skipped);
+            return skipped;
+        }
+
+        @Override
+        public boolean markSupported() {
+            return false;
+        }
     }
 
     static final class Loaded {
@@ -208,6 +278,17 @@ final class BatikResourceLoader {
         @Override
         public String toString() {
             return original.toString();
+        }
+
+        // As the original, but with a bound on what a compressed resource inflates to.
+        @Override
+        public InputStream openStream(String userAgent, Iterator mimeTypes) throws IOException {
+            InputStream raw = openStreamInternal(userAgent, mimeTypes, null);
+            if (raw == null) {
+                return null;
+            }
+            stream = null;
+            return checkGzip(raw);
         }
 
         @Override

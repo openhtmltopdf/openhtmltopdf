@@ -5,6 +5,8 @@ import java.awt.Paint;
 import java.awt.Shape;
 import java.awt.Stroke;
 import java.awt.geom.PathIterator;
+import java.awt.image.renderable.RenderableImage;
+import java.lang.reflect.Field;
 import java.text.AttributedCharacterIterator;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
@@ -29,7 +31,7 @@ import org.apache.batik.gvt.ProxyGraphicsNode;
 import org.apache.batik.gvt.ShapeNode;
 import org.apache.batik.gvt.ShapePainter;
 import org.apache.batik.gvt.StrokeShapePainter;
-import org.apache.batik.gvt.filter.MaskRable8Bit;
+import org.apache.batik.gvt.filter.GraphicsNodeRable;
 import org.apache.batik.gvt.text.GVTAttributedCharacterIterator;
 import org.apache.batik.gvt.text.TextPaintInfo;
 import org.w3c.dom.Element;
@@ -45,7 +47,7 @@ import com.openhtmltopdf.util.XRLog;
 final class SvgLimits {
     // Elements <use> may add by copying; a doubling chain of 15 levels is about this many,
     // and Batik needs a few KB per copy.
-    private static final long MAX_USE_COPIES = 100_000;
+    static final long MAX_USE_COPIES = 100_000;
 
     // Nesting of elements and <use> references followed; far beyond any real drawing.
     private static final int MAX_USE_DEPTH = 1_000;
@@ -56,21 +58,34 @@ final class SvgLimits {
     private static final AttributedCharacterIterator.Attribute PAINT_INFO =
             GVTAttributedCharacterIterator.TextAttribute.PAINT_INFO;
 
+    private static final Field PATTERN_CONTENT = patternContentField();
+
     private static final String XLINK_NS = "http://www.w3.org/1999/xlink";
+    private static final String XML_NS = "http://www.w3.org/XML/1998/namespace";
 
     private SvgLimits() {
+    }
+
+    private static Field patternContentField() {
+        try {
+            Field field = Class.forName("org.apache.batik.bridge.SVGPatternElementBridge$PatternGraphicsNode").getDeclaredField("pcn");
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
     }
 
     /**
      * Whether the document, with every &lt;use&gt; replaced by a copy of what it refers
      * to, has too many elements to build. Copies are counted per referenced element once,
-     * so a doubling chain is counted in linear time.
+     * so a doubling chain is counted in linear time. References to other documents are
+     * counted while Batik builds, see {@link SVGImageExtension.UseBudget}.
      */
     static boolean hasTooManyUseCopies(Element root) {
-        Map<String, Element> ids = new HashMap<>();
+        Map<String, List<Element>> ids = new HashMap<>();
         long elements = collectIds(root, ids);
-        UseCounter counter = new UseCounter(ids, elements + MAX_USE_COPIES);
-        long expanded = counter.count(root, 0);
+        long expanded = new UseCounter(ids, elements + MAX_USE_COPIES).count(root);
 
         if (expanded < 0 || expanded - elements > MAX_USE_COPIES) {
             XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE,
@@ -80,18 +95,14 @@ final class SvgLimits {
         return false;
     }
 
-    private static long collectIds(Element root, Map<String, Element> ids) {
+    /** The elements in the subtree, counting no further than just past {@link #MAX_USE_COPIES}. */
+    static long countElements(Element root) {
         long elements = 0;
         ArrayDeque<Element> todo = new ArrayDeque<>();
         todo.push(root);
-        while (!todo.isEmpty()) {
+        while (!todo.isEmpty() && elements <= MAX_USE_COPIES) {
             Element e = todo.pop();
             elements++;
-            String id = e.getAttribute("id");
-            if (!id.isEmpty()) {
-                // First one wins, as with getElementById.
-                ids.putIfAbsent(id, e);
-            }
             for (Node child = e.getFirstChild(); child != null; child = child.getNextSibling()) {
                 if (child instanceof Element) {
                     todo.push((Element) child);
@@ -101,48 +112,129 @@ final class SvgLimits {
         return elements;
     }
 
+    /**
+     * Every element with an id or xml:id, by id. Where ids repeat, all are kept: which
+     * one a reference finds is up to Batik, so each is counted as if it were the one.
+     */
+    private static long collectIds(Element root, Map<String, List<Element>> ids) {
+        long elements = 0;
+        ArrayDeque<Element> todo = new ArrayDeque<>();
+        todo.push(root);
+        while (!todo.isEmpty()) {
+            Element e = todo.pop();
+            elements++;
+            addId(ids, e.getAttribute("id"), e);
+            addId(ids, e.getAttributeNS(XML_NS, "id"), e);
+            for (Node child = e.getFirstChild(); child != null; child = child.getNextSibling()) {
+                if (child instanceof Element) {
+                    todo.push((Element) child);
+                }
+            }
+        }
+        return elements;
+    }
+
+    private static void addId(Map<String, List<Element>> ids, String id, Element e) {
+        if (id != null && !id.isEmpty()) {
+            List<Element> list = ids.computeIfAbsent(id, k -> new ArrayList<>(1));
+            if (!list.contains(e)) {
+                list.add(e);
+            }
+        }
+    }
+
+    /**
+     * Counts with a stack of its own, so a deep document can not overflow the stack of
+     * the render thread.
+     */
     private static final class UseCounter {
-        private final Map<String, Element> ids;
+        private final Map<String, List<Element>> ids;
         private final long ceiling;
         private final Map<Element, Long> counted = new IdentityHashMap<>();
         private final Set<Element> inProgress = Collections.newSetFromMap(new IdentityHashMap<>());
 
-        UseCounter(Map<String, Element> ids, long ceiling) {
+        UseCounter(Map<String, List<Element>> ids, long ceiling) {
             this.ids = ids;
             this.ceiling = ceiling;
         }
 
-        /** Elements in the subtree with uses expanded, or -1 once over the limit. */
-        long count(Element e, int depth) {
-            Long known = counted.get(e);
-            if (known != null) {
-                return known;
-            }
-            if (depth > MAX_USE_DEPTH) {
-                return -1;
-            }
-            if (!inProgress.add(e)) {
-                // A reference cycle; Batik reports it, it does not expand it.
-                return 0;
-            }
-
+        /** An element being counted: what it depends on and what is summed so far. */
+        private static final class Frame {
+            final Element element;
+            final List<Element> parts = new ArrayList<>();
+            // The first parts are children, which add up; the rest are the possible
+            // targets of a use, of which the largest counts.
+            int children;
+            int next;
             long total = 1;
-            for (Node child = e.getFirstChild(); child != null && total >= 0; child = child.getNextSibling()) {
+            long largestTarget;
+
+            Frame(Element element) {
+                this.element = element;
+            }
+        }
+
+        /** Elements in the subtree with uses expanded, or -1 once over the limit. */
+        long count(Element root) {
+            ArrayDeque<Frame> stack = new ArrayDeque<>();
+            stack.push(open(root));
+            long result = 0;
+            while (!stack.isEmpty()) {
+                Frame frame = stack.peek();
+                if (frame.total < 0 || frame.next == frame.parts.size()) {
+                    stack.pop();
+                    long total = frame.total < 0 ? -1 : add(frame.total, frame.largestTarget);
+                    inProgress.remove(frame.element);
+                    counted.put(frame.element, total);
+                    if (stack.isEmpty()) {
+                        result = total;
+                    } else {
+                        collect(stack.peek(), total);
+                    }
+                    continue;
+                }
+
+                Element part = frame.parts.get(frame.next);
+                Long known = counted.get(part);
+                if (known != null) {
+                    collect(frame, known);
+                } else if (inProgress.contains(part)) {
+                    // A reference cycle; Batik reports it, it does not expand it.
+                    collect(frame, 0);
+                } else if (stack.size() > MAX_USE_DEPTH) {
+                    collect(frame, -1);
+                } else {
+                    stack.push(open(part));
+                }
+            }
+            return result;
+        }
+
+        private Frame open(Element e) {
+            inProgress.add(e);
+            Frame frame = new Frame(e);
+            for (Node child = e.getFirstChild(); child != null; child = child.getNextSibling()) {
                 if (child instanceof Element) {
-                    total = add(total, count((Element) child, depth + 1));
+                    frame.parts.add((Element) child);
                 }
             }
-
-            if (total >= 0 && "use".equals(e.getLocalName())) {
-                Element target = target(e);
-                if (target != null) {
-                    total = add(total, count(target, depth + 1));
-                }
+            frame.children = frame.parts.size();
+            if ("use".equals(e.getLocalName())) {
+                frame.parts.addAll(targets(e));
             }
+            return frame;
+        }
 
-            inProgress.remove(e);
-            counted.put(e, total);
-            return total;
+        /** Adds the count of the frame's next part. */
+        private void collect(Frame frame, long count) {
+            if (count < 0) {
+                frame.total = -1;
+            } else if (frame.next < frame.children) {
+                frame.total = add(frame.total, count);
+            } else {
+                frame.largestTarget = Math.max(frame.largestTarget, count);
+            }
+            frame.next++;
         }
 
         private long add(long total, long more) {
@@ -152,12 +244,13 @@ final class SvgLimits {
             return total + more;
         }
 
-        private Element target(Element use) {
+        private List<Element> targets(Element use) {
             String href = use.getAttributeNS(XLINK_NS, "href");
             if (href.isEmpty()) {
                 href = use.getAttribute("href");
             }
-            return href.startsWith("#") ? ids.get(href.substring(1)) : null;
+            List<Element> targets = href.startsWith("#") ? ids.get(href.substring(1)) : null;
+            return targets != null ? targets : Collections.<Element>emptyList();
         }
     }
 
@@ -169,69 +262,111 @@ final class SvgLimits {
         new DashLimiter().visit(root);
     }
 
+    /**
+     * Walks the graphics tree with a work list of its own, so a deep tree can not
+     * overflow the stack. Besides the children of groups, it follows what is painted
+     * as part of a node: masks, the images and sources of filters, markers and the
+     * contents of patterns, also those that fill or stroke text.
+     */
     private static final class DashLimiter {
         private final Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final ArrayDeque<Object> todo = new ArrayDeque<>();
         private double dashes;
         private boolean logged;
 
-        void visit(GraphicsNode node) {
-            if (node == null || !seen.add(node)) {
-                return;
+        void visit(GraphicsNode root) {
+            add(root);
+            while (!todo.isEmpty()) {
+                Object next = todo.pop();
+                if (next instanceof GraphicsNode) {
+                    visitNode((GraphicsNode) next);
+                } else if (next instanceof ShapePainter) {
+                    visitPainter((ShapePainter) next);
+                } else if (next instanceof RenderableImage) {
+                    visitFilter((RenderableImage) next);
+                }
             }
+        }
 
-            if (node.getMask() instanceof MaskRable8Bit) {
-                visit(((MaskRable8Bit) node.getMask()).getMaskNode());
+        private void add(Object o) {
+            if (o != null && seen.add(o)) {
+                todo.push(o);
             }
+        }
+
+        private void visitNode(GraphicsNode node) {
+            if (node.getMask() != null) {
+                add(node.getMask().getMaskNode());
+            }
+            add(node.getFilter());
 
             if (node instanceof CompositeGraphicsNode) {
                 CompositeGraphicsNode composite = (CompositeGraphicsNode) node;
                 for (int i = 0; i < composite.size(); i++) {
-                    visit((GraphicsNode) composite.get(i));
+                    add(composite.get(i));
                 }
             } else if (node instanceof ShapeNode) {
-                visit(((ShapeNode) node).getShapePainter());
+                add(((ShapeNode) node).getShapePainter());
             } else if (node instanceof ImageNode) {
-                visit(((ImageNode) node).getImage());
+                add(((ImageNode) node).getImage());
             } else if (node instanceof ProxyGraphicsNode) {
-                visit(((ProxyGraphicsNode) node).getSource());
+                add(((ProxyGraphicsNode) node).getSource());
             } else if (node instanceof TextNode) {
                 limit((TextNode) node);
             }
         }
 
-        private void visit(ShapePainter painter) {
-            if (painter == null || !seen.add(painter)) {
-                return;
+        private void visitFilter(RenderableImage filter) {
+            if (filter instanceof GraphicsNodeRable) {
+                add(((GraphicsNodeRable) filter).getGraphicsNode());
             }
+            List<?> sources = filter.getSources();
+            if (sources != null) {
+                for (Object source : sources) {
+                    add(source);
+                }
+            }
+        }
 
+        private void visitPainter(ShapePainter painter) {
             if (painter instanceof CompositeShapePainter) {
                 CompositeShapePainter composite = (CompositeShapePainter) painter;
                 for (int i = 0; i < composite.getShapePainterCount(); i++) {
-                    visit(composite.getShapePainter(i));
+                    add(composite.getShapePainter(i));
                 }
             } else if (painter instanceof StrokeShapePainter) {
                 StrokeShapePainter stroke = (StrokeShapePainter) painter;
-                visitPaint(stroke.getPaint());
+                addPaint(stroke.getPaint());
                 limit(stroke);
             } else if (painter instanceof MarkerShapePainter) {
                 MarkerShapePainter markers = (MarkerShapePainter) painter;
-                visit(markers.getStartMarker());
-                visit(markers.getMiddleMarker());
-                visit(markers.getEndMarker());
+                addMarker(markers.getStartMarker());
+                addMarker(markers.getMiddleMarker());
+                addMarker(markers.getEndMarker());
             } else if (painter instanceof FillShapePainter) {
-                visitPaint(((FillShapePainter) painter).getPaint());
+                addPaint(((FillShapePainter) painter).getPaint());
             }
         }
 
-        private void visit(Marker marker) {
+        private void addMarker(Marker marker) {
             if (marker != null) {
-                visit(marker.getMarkerNode());
+                add(marker.getMarkerNode());
             }
         }
 
-        private void visitPaint(Paint paint) {
+        private void addPaint(Paint paint) {
             if (paint instanceof PatternPaint) {
-                visit(((PatternPaint) paint).getGraphicsNode());
+                GraphicsNode node = ((PatternPaint) paint).getGraphicsNode();
+                add(node);
+                // Batik wraps the content of the pattern in a node of its own that does
+                // not give it out.
+                if (node != null && PATTERN_CONTENT != null && PATTERN_CONTENT.getDeclaringClass().isInstance(node)) {
+                    try {
+                        add(PATTERN_CONTENT.get(node));
+                    } catch (IllegalAccessException | RuntimeException e) {
+                        // Left as it is.
+                    }
+                }
             }
         }
 
@@ -254,6 +389,14 @@ final class SvgLimits {
                 Object info = aci.getAttribute(PAINT_INFO);
                 if (info instanceof TextPaintInfo && seen.add(info)) {
                     TextPaintInfo tpi = (TextPaintInfo) info;
+                    addPaint(tpi.fillPaint);
+                    addPaint(tpi.strokePaint);
+                    addPaint(tpi.underlinePaint);
+                    addPaint(tpi.underlineStrokePaint);
+                    addPaint(tpi.overlinePaint);
+                    addPaint(tpi.overlineStrokePaint);
+                    addPaint(tpi.strikethroughPaint);
+                    addPaint(tpi.strikethroughStrokePaint);
                     if (isDashed(tpi.strokeStroke) || isDashed(tpi.underlineStroke)
                             || isDashed(tpi.overlineStroke) || isDashed(tpi.strikethroughStroke)) {
                         infos.add(tpi);
@@ -288,17 +431,23 @@ final class SvgLimits {
             }
             BasicStroke stroke = (BasicStroke) s;
 
+            float[] dash = stroke.getDashArray();
             double period = 0;
-            for (float d : stroke.getDashArray()) {
+            for (float d : dash) {
                 period += d;
             }
-            double count = period > 0 ? length / period : Double.POSITIVE_INFINITY;
+            // Each round of the pattern draws every other entry; an odd count swaps on
+            // and off, so then two rounds draw each entry once.
+            double perPeriod = dash.length % 2 == 1 ? dash.length : dash.length / 2;
+            if (dash.length % 2 == 1) {
+                period *= 2;
+            }
+            double count = period > 0 ? length / period * perPeriod : Double.POSITIVE_INFINITY;
 
             if (dashes + count <= MAX_DASHES) {
                 dashes += count;
                 return stroke;
             }
-
             if (!logged) {
                 logged = true;
                 XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE,

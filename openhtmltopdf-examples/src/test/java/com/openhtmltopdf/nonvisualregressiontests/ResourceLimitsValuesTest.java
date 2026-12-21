@@ -234,6 +234,30 @@ public class ResourceLimitsValuesTest {
     }
 
     /**
+     * In PDF/A-1 the parts of a dotted border near the page were outlined dot by
+     * dot, however many dots a huge page holds. Past a bound the border near the
+     * page is outlined solid.
+     */
+    @Test(timeout = 30_000)
+    public void testTinyDashesNearPageInPdfA1() throws IOException {
+        String html =
+            "<html><head><style>@page { size: 1000000px 300px; margin: 0 } body { margin: 0 }" +
+            " div { width: 10000000px; height: 100px; border-top: 0.05px dotted black; border-bottom: 0.05px dotted black }" +
+            "</style></head><body><div></div></body></html>";
+
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withHtmlContent(html, null);
+        builder.usePdfAConformance(PdfAConformance.PDFA_1_B);
+        builder.toStream(os);
+        builder.run();
+
+        try (PDDocument doc = Loader.loadPDF(os.toByteArray())) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
+    }
+
+    /**
      * A page taller than half of what an int can address overflowed the bottom of
      * the second page, and pages were added until the page limit, without end
      * under a high one.
