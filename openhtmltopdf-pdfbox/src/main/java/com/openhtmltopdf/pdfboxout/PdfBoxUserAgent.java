@@ -20,7 +20,6 @@
  */
 package com.openhtmltopdf.pdfboxout;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
@@ -34,6 +33,7 @@ import com.openhtmltopdf.render.FSSVGImage;
 import com.openhtmltopdf.resource.ImageResource;
 import com.openhtmltopdf.swing.NaiveUserAgent;
 import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.OpenUtil;
 import com.openhtmltopdf.util.SVGUriDetector;
 import com.openhtmltopdf.util.XRLog;
 
@@ -45,17 +45,6 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
     public PdfBoxUserAgent(PdfBoxOutputDevice outputDevice) {
 		super();
 		_outputDevice = outputDevice;
-    }
-
-    private byte[] readStream(InputStream is) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream(is.available());
-        byte[] buf = new byte[10240];
-        int i;
-        while ( (i = is.read(buf)) != -1) {
-            out.write(buf, 0, i);
-        }
-        out.close();
-        return out.toByteArray();
     }
 
     @Override
@@ -108,7 +97,7 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
                     // _outputDevice.getDotsPerPoint());
                     // resource = new ImageResource(uriStr, image);
                 } else {
-                    byte[] imgBytes = readStream(is);
+                    byte[] imgBytes = OpenUtil.readAll(is);
 
                     if (SVGUriDetector.isSvgUri(uriResolved) ||
                         SVGUriDetector.looksLikeSvgContent(imgBytes)) {

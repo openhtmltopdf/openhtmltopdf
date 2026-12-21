@@ -108,6 +108,21 @@ public class BlockBoxing {
                     c, block, child, false, childOffset, NO_PAGE_TRIM, savedChildLayoutState);
 
             if (c.isPrint()) {
+                if (enterState == BlockBoxingState.ALLOW &&
+                    c.getBlockBoxingState() == BlockBoxingState.DENY) {
+                    // A descendant could not satisfy its page-break-inside: avoid. Keep the
+                    // signal for our ancestors (danfickle#551): the next child starts from
+                    // enterState again, which would otherwise drop it and let every level
+                    // retry the whole subtree, exponential in the nesting depth.
+                    oneChildFailed = true;
+                } else if (rootPageBreakInsideAvoid &&
+                           c.getBlockBoxingState() == BlockBoxingState.DENY) {
+                    // The outermost avoiding block still gets its own retries, such as
+                    // moving it to the next page: they cost a constant factor, as the
+                    // nested levels inside report DENY and are not retried again.
+                    c.setBlockBoxingState(BlockBoxingState.ALLOW);
+                }
+
                 boolean needPageClear = child.isNeedPageClear();
 
                 if (needPageClear || c.getBlockBoxingState() == BlockBoxingState.ALLOW) {

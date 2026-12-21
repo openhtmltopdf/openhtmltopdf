@@ -35,6 +35,7 @@ import com.openhtmltopdf.java2d.image.AWTFSImage;
 import com.openhtmltopdf.java2d.image.FittedImageReplacedElement;
 import com.openhtmltopdf.java2d.image.ImageReplacedElement;
 import com.openhtmltopdf.render.*;
+import com.openhtmltopdf.util.ThreadCtx;
 
 import java.awt.*;
 import java.awt.RenderingHints.Key;
@@ -85,7 +86,9 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
      * is painted straight onto its parent at its opacity: overlapping content inside it
      * then shows through itself, but nothing is lost.
      */
-    private static final long MAX_OPACITY_GROUP_PIXELS = 32L * 1024 * 1024;
+    private static long maxOpacityGroupPixels() {
+        return ThreadCtx.limits().getMaxOpacityGroupPixels();
+    }
 
     private final Deque<OpacityGroup> _opacityGroups = new ArrayDeque<>();
     private long _opacityGroupPixels;
@@ -303,7 +306,7 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
         }
 
         long pixels = (long) deviceBounds.width * deviceBounds.height;
-        if (_opacityGroupPixels + pixels > MAX_OPACITY_GROUP_PIXELS) {
+        if (_opacityGroupPixels + pixels > maxOpacityGroupPixels()) {
             Composite composite = _graphics.getComposite();
             _opacityGroups.push(new OpacityGroup(_graphics, _clipStack, _transformStack, null, deviceBounds, opacity, composite));
             _graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, opacity * alphaOf(composite)));

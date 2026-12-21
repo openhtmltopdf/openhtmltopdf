@@ -60,6 +60,7 @@ public class BufferedImagePageProcessor implements FSPageProcessor {
 
 	@Override
 	public FSPage createPage(int zeroBasedPageNumber, int width, int height) {
+		PageImageLimit.check(width * _scale, height * _scale);
 		BufferedImage image = new BufferedImage((int) (width * _scale), (int) (height * _scale), _imageType);
 		BufferedImagePage bufferedImagePage = new BufferedImagePage(image);
 		_pages.add(bufferedImagePage);

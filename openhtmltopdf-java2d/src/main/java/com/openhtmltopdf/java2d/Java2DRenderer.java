@@ -102,6 +102,7 @@ public class Java2DRenderer implements Closeable {
 		}
 
 		uac.setProtocolsStreamFactory(state._streamFactoryMap);
+		uac.setMaxResourceSize(state._renderLimits.getMaxResourceSize());
 		
 		if (state._resolver != null) {
 			uac.setUriResolver(state._resolver);
@@ -153,6 +154,7 @@ public class Java2DRenderer implements Closeable {
         _sharedContext.setTextRenderer(new Java2DTextRenderer());
         _sharedContext.setDPI(DEFAULT_DPI * DEFAULT_DOTS_PER_PIXEL);
         _sharedContext.setDotsPerPixel(DEFAULT_DOTS_PER_PIXEL);
+        _sharedContext.setRenderLimits(state._renderLimits);
         _sharedContext.setPrint(true);
         _sharedContext.setInteractive(false);
         _sharedContext.setDefaultPageSize(pageSize.w, pageSize.h, pageSize.isSizeInches);

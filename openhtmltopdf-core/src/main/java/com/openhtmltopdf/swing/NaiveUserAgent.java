@@ -29,6 +29,7 @@ import java.util.Base64;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiPredicate;
 import java.util.logging.Level;
@@ -44,6 +45,7 @@ import com.openhtmltopdf.extend.UserAgentCallback;
 import com.openhtmltopdf.render.FSSVGImage;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
+import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 import com.openhtmltopdf.resource.CSSResource;
 import com.openhtmltopdf.resource.ImageResource;
 import com.openhtmltopdf.resource.XMLResource;
@@ -76,6 +78,8 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
   protected String _baseUri;
   protected Map<String, FSStreamFactory> _protocolsStreamFactory = new HashMap<>();
   protected SVGDrawer _svgDrawer;
+
+  protected long _maxResourceSize = RenderLimits.DEFAULT.getMaxResourceSize();
 
   public NaiveUserAgent() {
     FSStreamFactory factory = new DefaultHttpStreamFactory();
@@ -219,6 +223,23 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
     this._protocolsStreamFactory = protocolsStreamFactory;
   }
 
+  /**
+   * The most bytes (characters for a reader) read from one resource, such as an image,
+   * font or stylesheet. Reading past it fails like any other read error, so that an
+   * endless resource can not fill the heap. The renderers set it from
+   * {@link RenderLimits#getMaxResourceSize()}.
+   */
+  public long getMaxResourceSize() {
+    return _maxResourceSize;
+  }
+
+  /**
+   * Sets the most bytes read from one resource, see {@link #getMaxResourceSize()}.
+   */
+  public void setMaxResourceSize(long maxResourceSize) {
+    this._maxResourceSize = maxResourceSize;
+  }
+
   public void setUriResolver(FSUriResolver resolver) {
     this._resolver = resolver;
   }
@@ -280,11 +301,28 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
   }
 
   protected FSStreamFactory getProtocolFactory(String protocol) {
-    return _protocolsStreamFactory.get(protocol);
+    FSStreamFactory factory = _protocolsStreamFactory.get(protocol);
+    if (factory == null && protocol != null) {
+      // URI schemes are case-insensitive: HTTP: is http:.
+      factory = _protocolsStreamFactory.get(protocol.toLowerCase(Locale.ROOT));
+    }
+    return factory;
   }
 
   protected boolean hasProtocolFactory(String protocol) {
-    return _protocolsStreamFactory.containsKey(protocol);
+    return getProtocolFactory(protocol) != null;
+  }
+
+  /**
+   * Opens a URI whose scheme has no stream factory, with the connect and read timeouts
+   * of {@link DefaultHttpStreamFactory}, so that a silent server can not hold the
+   * render forever.
+   */
+  private static InputStream openWithTimeouts(String uri) throws URISyntaxException, IOException {
+    URLConnection conn = new URI(uri).toURL().openConnection();
+    conn.setConnectTimeout(DefaultHttpStreamFactory.CONNECTION_TIMEOUT);
+    conn.setReadTimeout(DefaultHttpStreamFactory.READ_TIMEOUT);
+    return conn.getInputStream();
   }
 
   protected String extractProtocol(String uri) throws URISyntaxException {
@@ -306,10 +344,10 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       String protocol = extractProtocol(uri);
 
       if (hasProtocolFactory(protocol)) {
-        return getProtocolFactory(protocol).getUrl(uri).getStream();
+        return OpenUtil.limit(getProtocolFactory(protocol).getUrl(uri).getStream(), _maxResourceSize, uri);
       } else {
         try {
-          is = new URI(uri).toURL().openStream();
+          is = OpenUtil.limit(openWithTimeouts(uri), _maxResourceSize, uri);
         } catch (java.net.MalformedURLException e) {
           XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.EXCEPTION_MALFORMED_URL, uri, e);
         } catch (java.io.FileNotFoundException e) {
@@ -335,10 +373,10 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       String protocol = extractProtocol(uri);
 
       if (hasProtocolFactory(protocol)) {
-        return getProtocolFactory(protocol).getUrl(uri).getReader();
+        return OpenUtil.limit(getProtocolFactory(protocol).getUrl(uri).getReader(), _maxResourceSize, uri);
       } else {
         try {
-          is = new URI(uri).toURL().openStream();
+          is = OpenUtil.limit(openWithTimeouts(uri), _maxResourceSize, uri);
         } catch (java.net.MalformedURLException e) {
           XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.EXCEPTION_MALFORMED_URL, uri, e);
         } catch (java.io.FileNotFoundException e) {

@@ -43,6 +43,7 @@ import com.openhtmltopdf.extend.FSImage;
 import com.openhtmltopdf.extend.OutputDevice;
 import com.openhtmltopdf.layout.TextSpacing;
 import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.ThreadCtx;
 import com.openhtmltopdf.util.XRLog;
 
 import java.awt.*;
@@ -567,12 +568,14 @@ public abstract class AbstractOutputDevice implements OutputDevice {
      * a large box would otherwise take time and memory without bound. 4px tiles over a
      * whole A4 page are about 56,000.
      */
-    private static final long MAX_BACKGROUND_TILES = 250_000;
+    private static long maxBackgroundTiles() {
+        return ThreadCtx.limits().getMaxBackgroundTiles();
+    }
 
     private static boolean isTooManyTiles(long across, long down) {
-        if (across * down > MAX_BACKGROUND_TILES) {
+        if (across * down > maxBackgroundTiles()) {
             XRLog.log(Level.WARNING, LogMessageId.LogMessageId2Param.GENERAL_BACKGROUND_TILES_LIMIT,
-                    across * down, MAX_BACKGROUND_TILES);
+                    across * down, maxBackgroundTiles());
             return true;
         }
         return false;

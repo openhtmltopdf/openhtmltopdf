@@ -28,7 +28,9 @@ import com.openhtmltopdf.css.style.CssContext;
 import com.openhtmltopdf.css.style.EmptyStyle;
 import com.openhtmltopdf.render.*;
 import com.openhtmltopdf.render.displaylist.TransformCreator;
+import com.openhtmltopdf.util.LimitExceededException;
 import com.openhtmltopdf.util.SearchUtil;
+import com.openhtmltopdf.util.ThreadCtx;
 import com.openhtmltopdf.util.SearchUtil.IntComparator;
 
 import java.awt.*;
@@ -538,6 +540,12 @@ public class Layer {
         }
 
         List<PageBox> pages = getPages();
+        int maxPages = ThreadCtx.limits().getMaxPageCount();
+        if (pages.size() >= maxPages) {
+            // A tiny page or a huge block would otherwise add pages until the heap is gone.
+            throw new LimitExceededException(
+                    "The document needs more than " + maxPages + " pages, the limit of RenderLimits.getMaxPageCount()");
+        }
         if (pages.size() == 0) {
             pseudoPage = "first";
         } else if (pages.size() % 2 == 0) {

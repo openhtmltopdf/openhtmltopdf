@@ -1,0 +1,148 @@
+package com.openhtmltopdf.outputdevice.helper;
+
+/**
+ * Limits on what one render may cost, so that a crafted document can not hold a render
+ * thread forever or exhaust the heap. The defaults suit ordinary documents; raise a
+ * limit for documents that need more, or lower it for untrusted input.
+ * <br><br>
+ * Instances are immutable: each <code>with...</code> method returns a copy.
+ * <pre>
+ * builder.useRenderLimits(RenderLimits.DEFAULT
+ *     .withMaxPageCount(5_000)
+ *     .withMaxResourceSize(16 * 1024 * 1024));
+ * </pre>
+ */
+public final class RenderLimits {
+    /** The default limits. */
+    public static final RenderLimits DEFAULT = new RenderLimits(
+            100_000, 128L * 1024 * 1024, 1L << 27, 1024, 10_000, 250_000, 32L * 1024 * 1024, 512);
+
+    private final int maxPageCount;
+    private final long maxResourceSize;
+    private final long maxPageImagePixels;
+    private final int maxLayerNameLength;
+    private final int maxLeaderLength;
+    private final long maxBackgroundTiles;
+    private final long maxOpacityGroupPixels;
+    private final int maxTriangulatedPoints;
+
+    private RenderLimits(int maxPageCount, long maxResourceSize, long maxPageImagePixels,
+            int maxLayerNameLength, int maxLeaderLength, long maxBackgroundTiles,
+            long maxOpacityGroupPixels, int maxTriangulatedPoints) {
+        this.maxPageCount = maxPageCount;
+        this.maxResourceSize = maxResourceSize;
+        this.maxPageImagePixels = maxPageImagePixels;
+        this.maxLayerNameLength = maxLayerNameLength;
+        this.maxLeaderLength = maxLeaderLength;
+        this.maxBackgroundTiles = maxBackgroundTiles;
+        this.maxOpacityGroupPixels = maxOpacityGroupPixels;
+        this.maxTriangulatedPoints = maxTriangulatedPoints;
+    }
+
+    /**
+     * The most pages a document may lay out, 100,000 by default. Past it, the render
+     * throws a {@link com.openhtmltopdf.util.LimitExceededException}, as a tiny
+     * <code>@page</code> size or a very tall block would otherwise add pages until the
+     * heap is exhausted.
+     */
+    public int getMaxPageCount() {
+        return maxPageCount;
+    }
+
+    public RenderLimits withMaxPageCount(int maxPageCount) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+
+    /**
+     * The most bytes read from one external resource, such as an image, font, stylesheet
+     * or embedded PDF, 128 MiB by default. A longer resource fails to load like a missing
+     * one.
+     */
+    public long getMaxResourceSize() {
+        return maxResourceSize;
+    }
+
+    public RenderLimits withMaxResourceSize(long maxResourceSize) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+
+    /**
+     * The most pixels of one page image allocated by the Java2D page processors,
+     * 2<sup>27</sup> (512 MB at four bytes a pixel) by default. A larger page throws a
+     * {@link com.openhtmltopdf.util.LimitExceededException}.
+     */
+    public long getMaxPageImagePixels() {
+        return maxPageImagePixels;
+    }
+
+    public RenderLimits withMaxPageImagePixels(long maxPageImagePixels) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+
+    /**
+     * The longest full name of a CSS <code>@layer</code>, with the names of the layers
+     * around it, 1024 characters by default. A rule with a longer one is dropped.
+     */
+    public int getMaxLayerNameLength() {
+        return maxLayerNameLength;
+    }
+
+    public RenderLimits withMaxLayerNameLength(int maxLayerNameLength) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+
+    /**
+     * The most characters a <code>leader()</code> repeats its value to, 10,000 by default.
+     */
+    public int getMaxLeaderLength() {
+        return maxLeaderLength;
+    }
+
+    public RenderLimits withMaxLeaderLength(int maxLeaderLength) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+
+    /**
+     * The most tiles drawn for one repeated background image, 250,000 by default. A
+     * background that needs more is not drawn.
+     */
+    public long getMaxBackgroundTiles() {
+        return maxBackgroundTiles;
+    }
+
+    public RenderLimits withMaxBackgroundTiles(long maxBackgroundTiles) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+
+    /**
+     * The most pixels that the open <code>opacity</code> groups of the Java2D output hold
+     * together, 32M by default. A group past it is painted straight at its opacity.
+     */
+    public long getMaxOpacityGroupPixels() {
+        return maxOpacityGroupPixels;
+    }
+
+    public RenderLimits withMaxOpacityGroupPixels(long maxOpacityGroupPixels) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+
+    /**
+     * The most points of an image-map polygon that the PDF output splits into triangles
+     * for its link, 512 by default. A larger one is linked by its bounding box.
+     */
+    public int getMaxTriangulatedPoints() {
+        return maxTriangulatedPoints;
+    }
+
+    public RenderLimits withMaxTriangulatedPoints(int maxTriangulatedPoints) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints);
+    }
+}

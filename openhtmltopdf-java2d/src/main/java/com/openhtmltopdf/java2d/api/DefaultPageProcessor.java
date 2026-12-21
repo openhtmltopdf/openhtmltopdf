@@ -17,6 +17,7 @@ public class DefaultPageProcessor implements FSPageProcessor {
 		private final String _imgFrmt;
 
         public DefaultPage(int pgNo, int w, int h, FSPageOutputStreamSupplier osFactory, int imageType, String imageFormat) {
+            PageImageLimit.check(w, h);
             _img = new BufferedImage(w, h, imageType);
             _g2d = _img.createGraphics();
 

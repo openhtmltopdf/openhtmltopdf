@@ -71,6 +71,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 		public String _preferredDocumentBuilderFactoryImplementationClass = "com.sun.org.apache.xerces.internal.jaxp.DocumentBuilderFactoryImpl";
 		public Consumer<Diagnostic> _diagnosticConsumer;
 		public Hyphenator _hyphenator;
+		public RenderLimits _renderLimits = RenderLimits.DEFAULT;
     }
 
 	protected final TBaseRendererBuilderState state;
@@ -427,6 +428,18 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 		state._pageWidth = pageWidth;
 		state._pageHeight = pageHeight;
 		state._isPageSizeInches = (units == PageSizeUnits.INCHES);
+		return (TFinalClass) this;
+	}
+
+	/**
+	 * Sets the limits on what one render may cost, such as the most pages or the
+	 * largest resource read. {@link RenderLimits#DEFAULT} by default.
+	 *
+	 * @param limits the limits, built from {@link RenderLimits#DEFAULT}
+	 * @return this for method chaining
+	 */
+	public final TFinalClass useRenderLimits(RenderLimits limits) {
+		state._renderLimits = limits;
 		return (TFinalClass) this;
 	}
 

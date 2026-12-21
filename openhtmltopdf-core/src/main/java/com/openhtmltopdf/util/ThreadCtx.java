@@ -1,6 +1,7 @@
 package com.openhtmltopdf.util;
 
 import com.openhtmltopdf.layout.SharedContext;
+import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 
 import java.io.Closeable;
 import java.util.function.Consumer;
@@ -28,6 +29,14 @@ public class ThreadCtx {
 		}
 	}
 	
+	/**
+	 * The limits of the render running on this thread, or the defaults outside a render.
+	 */
+	public static RenderLimits limits() {
+		SharedContext sharedContext = data.get().sharedContext;
+		return sharedContext != null ? sharedContext.getRenderLimits() : RenderLimits.DEFAULT;
+	}
+
 	public static void cleanup() {
 		data.remove();
 	}

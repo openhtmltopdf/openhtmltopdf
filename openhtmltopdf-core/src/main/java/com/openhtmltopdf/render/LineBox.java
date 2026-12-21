@@ -779,8 +779,15 @@ public class LineBox extends Box implements InlinePaintable {
 
         if (c.hasActiveFootnotes() && !c.isInFloatBottom()) {
            while (pageBoxAfter != null &&
-                  pageBoxAfter.isFootnoteReserved(c) ||
-                  overlapsFootnote(pageBoxAfter)) {
+                  (pageBoxAfter.isFootnoteReserved(c) ||
+                   overlapsFootnote(pageBoxAfter))) {
+
+               if (!pageBoxAfter.isFootnoteReserved(c) &&
+                   getMinPaintingTop() <= pageBoxAfter.getTop() + c.getExtraSpaceTop()) {
+                   // The line already starts its page and still overlaps the footnote
+                   // area, its own footnotes' perhaps: every next page would be the same.
+                   break;
+               }
 
                if (runHooks) {
                    beforeChangePage(c);

@@ -195,6 +195,7 @@ public class PdfBoxRenderer implements Closeable, PageSupplier {
             }
 
             userAgent.setProtocolsStreamFactory(state._streamFactoryMap);
+            userAgent.setMaxResourceSize(state._renderLimits.getMaxResourceSize());
 
             if (state._resolver != null) {
                 userAgent.setUriResolver(state._resolver);
@@ -224,6 +225,7 @@ public class PdfBoxRenderer implements Closeable, PageSupplier {
             _sharedContext.setTextRenderer(new PdfBoxTextRenderer());
             _sharedContext.setDPI(DEFAULT_PDF_POINTS_PER_INCH * _dotsPerPoint);
             _sharedContext.setDotsPerPixel(state._dotsPerPixel);
+            _sharedContext.setRenderLimits(state._renderLimits);
             _sharedContext.setPrint(true);
             _sharedContext.setInteractive(false);
 

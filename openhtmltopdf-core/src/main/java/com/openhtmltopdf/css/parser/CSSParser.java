@@ -276,6 +276,31 @@ public class CSSParser {
         return t.getType() == Token.AT_RULE && "layer".equals(getTokenValue(t));
     }
 
+    /**
+     * The longest full name of a layer, with the names of the layers around it. Every
+     * nested block keeps its own copy of the name, so a long name around many nested
+     * blocks would otherwise take memory of their product.
+     */
+    private static int maxLayerNameLength() {
+        return ThreadCtx.limits().getMaxLayerNameLength();
+    }
+
+    /**
+     * Qualifies a layer name like {@link Selector#qualifyLayer(String, String)}, and rejects
+     * the rule if the result is too long. The token <code>t</code> that ends the rule's
+     * prelude is put back, so that error recovery skips the whole rule.
+     */
+    private String qualifyLayer(String outer, String name, Token t) {
+        String qualified = Selector.qualifyLayer(outer, name);
+        if (qualified != null && qualified.length() > maxLayerNameLength()) {
+            save(t);
+            throw new CSSParseException(
+                "A layer name, with the layers around it, may not be longer than " +
+                maxLayerNameLength() + " characters", getCurrentLine());
+        }
+        return qualified;
+    }
+
     //  layer
     //  : LAYER_SYM S* layer_name [ COMMA S* layer_name ]* ';' S*
     //  | LAYER_SYM S* layer_name? LBRACE S* [ rule S* ]* '}' S*
@@ -310,14 +335,14 @@ public class CSSParser {
             if (t == Token.TK_SEMICOLON && !names.isEmpty()) {
                 List<String> full = new ArrayList<>();
                 for (String name : names) {
-                    full.add(Selector.qualifyLayer(_layer, name));
+                    full.add(qualifyLayer(_layer, name, t));
                 }
                 stylesheet.addContent(new LayerStatement(full));
                 skip_whitespace();
                 return true;
             } else if (t == Token.TK_LBRACE && names.size() <= 1) {
                 String outer = _layer;
-                _layer = Selector.qualifyLayer(outer, names.isEmpty() ? anonymousLayerName() : names.get(0));
+                _layer = qualifyLayer(outer, names.isEmpty() ? anonymousLayerName() : names.get(0), t);
                 stylesheet.addContent(new LayerStatement(Collections.singletonList(_layer)));
                 try {
                     layerBlockContents(stylesheet);

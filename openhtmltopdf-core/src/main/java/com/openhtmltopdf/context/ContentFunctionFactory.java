@@ -48,6 +48,7 @@ import com.openhtmltopdf.render.InlineText;
 import com.openhtmltopdf.render.LineBox;
 import com.openhtmltopdf.render.RenderingContext;
 import com.openhtmltopdf.render.displaylist.PagedBoxCollector;
+import com.openhtmltopdf.util.ThreadCtx;
 
 public class ContentFunctionFactory {
     private final List<ContentFunction> _functions = new ArrayList<>();
@@ -597,6 +598,10 @@ public class ContentFunctionFactory {
      * http://www.w3.org/TR/2007/WD-css3-gcpm-20070504/#leaders
      */
     public static class LeaderFunction extends ContentFunctionAbstract {
+        /** The most characters a leader repeats its value to. */
+        private static int maxLeaderChars() {
+            return ThreadCtx.limits().getMaxLeaderLength();
+        }
 
         @Override
         public String calculate(RenderingContext c, FSFunction function, InlineText text) {
@@ -672,18 +677,23 @@ public class ContentFunctionFactory {
             // Compute value width using 100x string to get more precise width.
             // Otherwise there might be a small gap at the right side. This is
             // necessary because a TextRenderer usually use double/float for width.
-            StringBuilder tmp = new StringBuilder(100 * value.length());
-            for (int i = 0; i < 100; i++) {
+            // A long value is precise enough with fewer copies.
+            int copies = Math.max(1, Math.min(100, 1000 / Math.max(1, value.length())));
+            StringBuilder tmp = new StringBuilder(copies * value.length());
+            for (int i = 0; i < copies; i++) {
                 tmp.append(value);
             }
             float valueWidth = c.getTextRenderer().getWidth(c.getFontContext(),
-                    iB.getStyle().getFSFont(c), tmp.toString(), text.getTextDirection()) / 100f;
+                    iB.getStyle().getFSFont(c), tmp.toString(), text.getTextDirection()) / (float) copies;
             int spaceWidth = c.getTextRenderer().getWidth(c.getFontContext(),
                     iB.getStyle().getFSFont(c), " ", text.getTextDirection());
 
             // compute leader width and necessary count of values
             int leaderWidth = iB.getContainingBlockWidth() - iB.getLineBox().getWidth() + text.getWidth();
-            int count = (int) ((leaderWidth - (2 * spaceWidth)) / valueWidth);
+            int count = value.isEmpty() || !(valueWidth > 0) ? 0 :
+                (int) Math.max(0, (leaderWidth - (2 * spaceWidth)) / valueWidth);
+            // A tiny font would ask for gigabytes of copies; nobody can see that many.
+            count = Math.min(count, maxLeaderChars() / Math.max(1, value.length()));
 
             // build leader string
             StringBuilder buf = new StringBuilder(count * value.length() + 2);

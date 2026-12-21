@@ -25,6 +25,7 @@ import com.openhtmltopdf.css.style.EmptyStyle;
 import com.openhtmltopdf.css.value.FontSpecification;
 import com.openhtmltopdf.extend.*;
 import com.openhtmltopdf.layout.counter.RootCounterContext;
+import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 import com.openhtmltopdf.render.Box;
 import com.openhtmltopdf.render.FSFont;
 import com.openhtmltopdf.render.FSFontMetrics;
@@ -79,6 +80,8 @@ public class SharedContext {
      * Internal program dots per pixel.
      */
     private int dotsPerPixel = DEFAULT_DOTS_PER_PIXEL;
+
+    private RenderLimits renderLimits = RenderLimits.DEFAULT;
     
     /**
      * dpi in a more usable way
@@ -428,6 +431,17 @@ public class SharedContext {
      */
     public void setDotsPerPixel(int dotsPerPixel) {
         this.dotsPerPixel = dotsPerPixel;
+    }
+
+    /**
+     * The limits on what this render may cost.
+     */
+    public RenderLimits getRenderLimits() {
+        return renderLimits;
+    }
+
+    public void setRenderLimits(RenderLimits renderLimits) {
+        this.renderLimits = renderLimits;
     }
 
     /**

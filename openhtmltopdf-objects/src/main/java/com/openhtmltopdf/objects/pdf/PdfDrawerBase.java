@@ -1,10 +1,9 @@
 package com.openhtmltopdf.objects.pdf;
 
 import com.openhtmltopdf.extend.FSObjectDrawer;
+import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
 import com.openhtmltopdf.pdfboxout.PdfBoxOutputDevice;
 import com.openhtmltopdf.render.RenderingContext;
-import com.openhtmltopdf.util.LogMessageId;
-import com.openhtmltopdf.util.XRLog;
 import org.apache.pdfbox.io.RandomAccessReadBuffer;
 import org.apache.pdfbox.multipdf.LayerUtility;
 import org.apache.pdfbox.pdfparser.PDFParser;
@@ -13,14 +12,10 @@ import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.w3c.dom.Element;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.logging.Level;
 
 public abstract class PdfDrawerBase implements FSObjectDrawer
 {
@@ -38,14 +33,16 @@ public abstract class PdfDrawerBase implements FSObjectDrawer
         PDFormXObject pdFormXObject = map.get(url);
         if (pdFormXObject == null)
         {
-            try (InputStream inputStream = new URI(url).toURL().openStream())
+            // Through the user agent, so that its access control, stream factories, timeouts
+            // and size limit apply as to any other resource.
+            byte[] pdfBytes = ctx.getUac().getBinaryResource(url, ExternalResourceType.PDF);
+            if (pdfBytes == null) {
+                throw new IOException("Could not load the PDF at " + url);
+            }
+            PDFParser pdfParser = new PDFParser(new RandomAccessReadBuffer(pdfBytes));
+            try (PDDocument pdfDocument = pdfParser.parse())
             {
-                PDFParser pdfParser = new PDFParser(new RandomAccessReadBuffer(inputStream));
-                PDDocument pdfDocument = pdfParser.parse();
                 pdFormXObject = layerUtility.importPageAsForm(pdfDocument, pdfpage - 1);
-                pdfDocument.close();
-            } catch (URISyntaxException ex) {
-                XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.EXCEPTION_MALFORMED_URL, url, ex);
             }
             map.put(url, pdFormXObject);
         }

@@ -13,6 +13,7 @@ import com.openhtmltopdf.render.PageBox;
 import com.openhtmltopdf.render.RenderingContext;
 import com.openhtmltopdf.render.displaylist.PagedBoxCollector;
 import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.ThreadCtx;
 import com.openhtmltopdf.util.XRLog;
 
 import org.apache.pdfbox.cos.COSArray;
@@ -531,7 +532,9 @@ public class PdfBoxFastLinkManager {
      * Above this many points an outline is linked by its bounding box: ear clipping
      * takes time that grows with the cube of the points, and a link needs no more.
      */
-    private static final int MAX_TRIANGULATED_POINTS = 512;
+    private static int maxTriangulatedPoints() {
+        return ThreadCtx.limits().getMaxTriangulatedPoints();
+    }
 
     /**
      * Triangulates each closed outline of a flattened {@link Area} on its own. An
@@ -543,6 +546,7 @@ public class PdfBoxFastLinkManager {
         List<Point2D.Float> points = null;
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
         float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+        int maxPoints = maxTriangulatedPoints();
         int pointCount = 0;
         double[] vals = new double[6];
 
@@ -563,7 +567,7 @@ public class PdfBoxFastLinkManager {
                     minY = Math.min(minY, y);
                     maxX = Math.max(maxX, x);
                     maxY = Math.max(maxY, y);
-                    if (pointCount++ < MAX_TRIANGULATED_POINTS) {
+                    if (pointCount++ < maxPoints) {
                         points.add(new Point2D.Float(x, y));
                     }
                     break;
@@ -575,7 +579,7 @@ public class PdfBoxFastLinkManager {
 
         List<Triangle> triangles = new ArrayList<>();
 
-        if (pointCount > MAX_TRIANGULATED_POINTS) {
+        if (pointCount > maxPoints) {
             outlines.clear();
             List<Point2D.Float> box = new ArrayList<>();
             box.add(new Point2D.Float(minX, minY));

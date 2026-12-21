@@ -2,6 +2,8 @@ package com.openhtmltopdf.util;
 
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
+import java.io.FilterInputStream;
+import java.io.FilterReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -101,6 +103,107 @@ public class OpenUtil {
         } catch (Throwable e) {
             // Swallow.
         }
+    }
+
+    /**
+     * Wraps a stream so that reading more than <code>maxBytes</code> from it throws an
+     * {@link IOException} instead of going on, so that an endless resource can not
+     * fill the heap.
+     *
+     * @param what names the resource in the exception message, such as its URI
+     */
+    public static InputStream limit(InputStream is, long maxBytes, String what) {
+        if (is == null) {
+            return null;
+        }
+        return new FilterInputStream(is) {
+            private long count;
+
+            private int counted(int n) throws IOException {
+                if (n > 0) {
+                    count += n;
+                    if (count > maxBytes) {
+                        throw new IOException(what + " is larger than the limit of " + maxBytes + " bytes");
+                    }
+                }
+                return n;
+            }
+
+            @Override
+            public int read() throws IOException {
+                int b = super.read();
+                if (b != -1) {
+                    counted(1);
+                }
+                return b;
+            }
+
+            @Override
+            public int read(byte[] b, int off, int len) throws IOException {
+                return counted(super.read(b, off, len));
+            }
+
+            @Override
+            public long skip(long n) throws IOException {
+                long skipped = super.skip(n);
+                counted((int) Math.min(skipped, Integer.MAX_VALUE));
+                return skipped;
+            }
+
+            @Override
+            public boolean markSupported() {
+                return false;
+            }
+        };
+    }
+
+    /**
+     * Wraps a reader so that reading more than <code>maxChars</code> from it throws an
+     * {@link IOException}, see {@link #limit(InputStream, long, String)}.
+     */
+    public static Reader limit(Reader reader, long maxChars, String what) {
+        if (reader == null) {
+            return null;
+        }
+        return new FilterReader(reader) {
+            private long count;
+
+            private int counted(int n) throws IOException {
+                if (n > 0) {
+                    count += n;
+                    if (count > maxChars) {
+                        throw new IOException(what + " is larger than the limit of " + maxChars + " characters");
+                    }
+                }
+                return n;
+            }
+
+            @Override
+            public int read() throws IOException {
+                int c = super.read();
+                if (c != -1) {
+                    counted(1);
+                }
+                return c;
+            }
+
+            @Override
+            public int read(char[] cbuf, int off, int len) throws IOException {
+                return counted(super.read(cbuf, off, len));
+            }
+
+            @Override
+            public long skip(long n) throws IOException {
+                long skipped = super.skip(n);
+                counted((int) Math.min(skipped, Integer.MAX_VALUE));
+                return skipped;
+            }
+
+            @Override
+            public boolean markSupported() {
+                return false;
+            }
+        };
     }
 
     public static byte[] readAll(InputStream is) throws IOException {

@@ -825,8 +825,7 @@ public class InlineBoxing {
     		
     		if (b instanceof InlineLayoutBox) {
     			InlineLayoutBox iB = (InlineLayoutBox) b;
-    			int w = positionHorizontallyILBRTL(c, iB, x, width);
-    			positionHorizontallyILBRTL(c, iB, x, w);
+    			int w = positionHorizontallyILBRTL(c, iB, x);
     			x -= w;
     			iB.setX(x);
     		}
@@ -844,18 +843,20 @@ public class InlineBoxing {
     	return (start - x);
     }
     
-    private static int positionHorizontallyILBRTL(CssContext c, InlineLayoutBox current, int start, int width) {
+    private static int positionHorizontallyILBRTL(CssContext c, InlineLayoutBox current, int start) {
     	// WARNING: This function was created mostly by trial and error!
 
         int xAbs = start;
-        int xRel = width;
         int w;
         
         w = current.getRightMarginPaddingBorder(c);
         xAbs -= w;
-        xRel -= w;
         
         int[] order = BidiLineOrder.placementOrder(current, true);
+        // Texts are placed relative to the box, from its left edge, which is only known at
+        // the end: remember each text and how much of the box lies to its right.
+        List<InlineText> texts = null;
+        int[] textOffsets = null;
 
         for (int k = 0; k < order.length; k++) {
         	
@@ -864,32 +865,40 @@ public class InlineBoxing {
             if (child instanceof InlineLayoutBox) {
             	InlineLayoutBox iB = (InlineLayoutBox) child;
                 
-            	// FIXME: Inefficient, but we need to call once to get the width and then the
-            	// second time to do the actual layout.
-            	w = positionHorizontallyILBRTL(c, iB, xAbs, width);
-                w = positionHorizontallyILBRTL(c, iB, xAbs, w);
+            	// Laid out once: twice per level, as before, doubled the work with each
+            	// level of nesting.
+            	w = positionHorizontallyILBRTL(c, iB, xAbs);
                 iB.setX(xAbs - w);
                 xAbs -= w;
-                xRel -= w;
             } else if (child instanceof InlineText) {
             	InlineText iT = (InlineText) child;
             	xAbs -= iT.getWidth();
-                xRel -= iT.getWidth();
-                iT.setX(xRel);
+            	if (texts == null) {
+            	    texts = new ArrayList<>();
+            	    textOffsets = new int[order.length];
+            	}
+            	textOffsets[texts.size()] = start - xAbs;
+            	texts.add(iT);
             } else if (child instanceof Box) {
                 Box b = (Box) child;
                 xAbs -= b.getWidth();
-                xRel -= b.getWidth();
                 b.setX(xAbs);
             }
         }
 
         w = current.getLeftMarginBorderPadding(c);
         xAbs -= w;
-        xRel -= w;
         
-        current.setInlineWidth(start - xAbs);
-        return start - xAbs;
+        int width = start - xAbs;
+
+        if (texts != null) {
+            for (int i = 0; i < texts.size(); i++) {
+                texts.get(i).setX(width - textOffsets[i]);
+            }
+        }
+
+        current.setInlineWidth(width);
+        return width;
     }
     
 
