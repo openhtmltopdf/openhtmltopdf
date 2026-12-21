@@ -80,6 +80,36 @@ public class ResourceLimitsCssTest {
     }
 
     /**
+     * A custom property first reached past the nesting limit was kept as
+     * invalid, also for a later reference that reaches it directly.
+     */
+    @Test(timeout = 20_000)
+    public void testVarDepthLimitNotKept() throws IOException {
+        StringBuilder css = new StringBuilder(":root {");
+        for (int i = 0; i < 55; i++) {
+            css.append("--v").append(i).append(": var(--v").append(i + 1).append(");");
+        }
+        css.append("--v55: 1000px; }\n");
+        css.append("#a { height: var(--v0) } #b { height: var(--v50) }");
+
+        // #a is too deep and has no height; #b is 1000px high, four pages.
+        assertEquals(4, pages(HEAD + css + "</style></head><body><div id='a'></div><div id='b'></div></body></html>"));
+
+        // Such values are kept per level, so a fan-out past the limit stays fast.
+        css = new StringBuilder(":root {");
+        for (int i = 0; i < 70; i++) {
+            css.append("--v").append(i).append(':');
+            for (int j = 0; j < 10; j++) {
+                css.append(" var(--u, var(--v").append(i + 1).append("))");
+            }
+            css.append(';');
+        }
+        css.append("--v70: 0; }\n");
+        css.append("#a { margin: var(--v0) } #b { margin: var(--v30) } #c { margin: var(--v60) }");
+        assertEquals(1, pages(HEAD + css + "</style></head><body><div id='a'></div><div id='b'></div><div id='c'></div></body></html>"));
+    }
+
+    /**
      * Every nested element that declared a custom property copied all the
      * inherited ones, levels times properties. An element now keeps only its own
      * and refers to its parent's.
@@ -131,6 +161,26 @@ public class ResourceLimitsCssTest {
             "#f { width: calc(" + nest("calc(", "1px", ")", 3) + ") }\n" +
             "</style></head><body><div id='a'></div><div id='b'></div><div id='c'></div>" +
             "<div id='d'></div><div id='e'></div><div id='f'></div></body></html>"));
+    }
+
+    /**
+     * Nested @layer blocks were bounded only by the layer name limit; raised,
+     * they overflowed the stack. Past the nesting limit the block is dropped.
+     */
+    @Test(timeout = 20_000)
+    public void testNestedLayerBlocks() throws IOException {
+        String html = HEAD + repeat("@layer {", 20_000) + "div { color: red }" + repeat("}", 20_000) +
+            "</style></head><body><div>x</div></body></html>";
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withHtmlContent(html, null);
+        builder.useRenderLimits(RenderLimits.DEFAULT.withMaxLayerNameLength(Integer.MAX_VALUE));
+        builder.toStream(os);
+        builder.testMode(true);
+        builder.run();
+        try (PDDocument doc = Loader.loadPDF(os.toByteArray())) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
     }
 
     /**

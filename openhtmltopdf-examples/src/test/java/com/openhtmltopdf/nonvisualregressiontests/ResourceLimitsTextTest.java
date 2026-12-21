@@ -99,6 +99,19 @@ public class ResourceLimitsTextTest {
     }
 
     /**
+     * With pre-wrap, pre-line or break-spaces, every line of a long paragraph
+     * ending in a line feed measured all the rest of the paragraph first.
+     */
+    @Test(timeout = 5_000)
+    public void testLongPreWrapParagraph() throws IOException {
+        String paragraph = repeat("ab ", 60_000) + "\n" + "end";
+        for (String whitespace : new String[] { "pre-wrap", "pre-line", "break-spaces" }) {
+            assertTrue(pages(pdf(html("<div style='width: 200px; white-space: " + whitespace + "'>" +
+                    paragraph + "</div>"))) > 1);
+        }
+    }
+
+    /**
      * A footnote body that does not fit on its page with bidi splitting failed with a
      * NullPointerException: its anonymous content has no paragraph.
      */

@@ -141,21 +141,14 @@ public class Selector {
     }
 
     /**
-     * @return whether a previous sibling of e passes the test. When the sibling
-     * selector has sibling selectors of its own, as in z ~ a ~ a, the answers
-     * are kept in the memo: trying every combination of siblings took time
-     * exponential in the selector.
+     * @return whether a previous sibling of e passes the test. The answers are
+     * kept in the memo: each sibling looked at all siblings before it (time with
+     * the square of the siblings, the cube if the sibling selector has a
+     * :has() or :is() of its own), and with sibling selectors of their own, as
+     * in z ~ a ~ a, trying every combination took time exponential in the
+     * selector.
      */
     private boolean anyPreviousSibling(Object e, TreeResolver treeRes, int index, MatchMemo.Test test) {
-        if (siblingSelector.siblingSelector == null) {
-            for (Object sib = treeRes.getPreviousSiblingElement(e); sib != null;
-                 sib = treeRes.getPreviousSiblingElement(sib)) {
-                if (test.test(sib)) {
-                    return true;
-                }
-            }
-            return false;
-        }
         MatchMemo memo = MatchMemo.begin();
         try {
             return memo.exists(this, index, e, null, treeRes::getPreviousSiblingElement,

@@ -179,4 +179,38 @@ public class CSSVariableSubstitutionTest {
         assertFalse(CSSVariableSubstitution.substitute("var(--a)", chain, 0, Integer.MAX_VALUE).isResolved());
         assertEquals(51, deepest[0]);
     }
+    @Test(timeout = 5_000)
+    public void fallbacksThatGiveUpCountAgainstTheLimit() {
+        // A fallback that passes the length limit wrote that much in vain; each of
+        // the next fallbacks could write as much again.
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 25_000; i++) {
+            big.append("abcd");
+        }
+        int[] calls = new int[1];
+        CSSVariableSubstitution.NestedVarResolver resolver = (name, depth) -> {
+            if (name.equals("--big")) {
+                calls[0]++;
+                return big.toString();
+            }
+            return null;
+        };
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < 2_000; i++) {
+            value.append("var(--u, var(--big)) ");
+        }
+        Result r = CSSVariableSubstitution.substitute(value.toString(), resolver, 0, 150_000);
+        assertFalse(r.isResolved());
+        assertTrue("calls " + calls[0], calls[0] <= 3);
+    }
+
+    @Test
+    public void fallbackPastTheDepthLimitIsReported() {
+        Result r = CSSVariableSubstitution.substitute("var(--a, var(--b, 1px))", (name, depth) -> null, 0, 100);
+        assertEquals("1px", r.getText());
+        assertFalse(r.isTooDeep());
+        r = CSSVariableSubstitution.substitute("var(--a, var(--b, 1px))", (name, depth) -> null, 49, 100);
+        assertFalse(r.isResolved());
+        assertTrue(r.isTooDeep());
+    }
 }

@@ -122,6 +122,12 @@ public class CalculatedStyle {
     private int _varBudget = MAX_VAR_SUBSTITUTION;
 
     /**
+     * Counts var() resolutions that met the nesting limit, to tell which
+     * resolved values depend on how deep they were reached.
+     */
+    private int _varTooDeep;
+
+    /**
      * The characters var() substitution may write for one element, 512K: a few
      * values of the longest allowed. Each value is limited on its own, but an
      * element can use many of them, and every element substitutes anew.
@@ -847,6 +853,11 @@ public class CalculatedStyle {
         final Map<String, String> own;
         /** Values with var() substituted, or INVALID; null until one is resolved. */
         Map<String, String> resolved;
+        /**
+         * Like resolved, keyed by depth and name, for values whose resolution met
+         * the nesting limit: reached less deep, they may resolve otherwise.
+         */
+        Map<String, String> resolvedAtDepth;
 
         CustomProperties(CustomProperties parent, Map<String, String> own) {
             this.parent = parent;
@@ -921,6 +932,10 @@ public class CalculatedStyle {
      * this element's environment, or returns {@code null} if any is unresolved.
      */
     private String substitutePendingVar(PendingVarPropertyDeclaration pd) {
+        if (_varBudget <= 0) {
+            // Out of budget for this element: every further value is invalid.
+            return null;
+        }
         List<String> resolving = new ArrayList<>();
         CSSVariableSubstitution.Result result = CSSVariableSubstitution.substitute(
                 pd.getValueText(), (name, depth) -> resolveCustomProperty(name, depth, resolving), 0, _varBudget);
@@ -963,12 +978,19 @@ public class CalculatedStyle {
             return null;
         }
         String known = env.resolved.get(name);
+        if (known == null && env.resolvedAtDepth != null) {
+            known = env.resolvedAtDepth.get(depth + " " + name);
+            if (known != null) {
+                _varTooDeep++;
+            }
+        }
         if (known != null) {
             return known == CustomProperties.INVALID ? null : known;
         }
         if (_varBudget <= 0) {
             return null;
         }
+        int tooDeepBefore = _varTooDeep;
 
         // The stack holds a name only while it is resolved, so a value like
         // "var(--a) var(--a)" is no cycle.
@@ -981,6 +1003,9 @@ public class CalculatedStyle {
             resolving.remove(resolving.size() - 1);
         }
         _varBudget -= Math.min(_varBudget, r.getWritten());
+        if (r.isTooDeep()) {
+            _varTooDeep++;
+        }
 
         if (env.resolved.get(name) == CustomProperties.INVALID) {
             // Found to be on a cycle meanwhile.
@@ -990,7 +1015,18 @@ public class CalculatedStyle {
             // Out of budget for this element, which says nothing of the value.
             return null;
         }
-        env.resolved.put(name, r.isResolved() ? r.getText() : CustomProperties.INVALID);
+        String value = r.isResolved() ? r.getText() : CustomProperties.INVALID;
+        if (_varTooDeep != tooDeepBefore) {
+            // Met the nesting limit, here or in a property it refers to: the value
+            // holds only when reached this deep. Kept per depth, so each property
+            // is resolved at most once per level.
+            if (env.resolvedAtDepth == null) {
+                env.resolvedAtDepth = new HashMap<>();
+            }
+            env.resolvedAtDepth.put(depth + " " + name, value);
+        } else {
+            env.resolved.put(name, value);
+        }
         return r.isResolved() ? r.getText() : null;
     }
 

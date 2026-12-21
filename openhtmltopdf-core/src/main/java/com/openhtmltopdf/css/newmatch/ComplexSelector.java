@@ -39,18 +39,22 @@ public class ComplexSelector {
     }
 
     /**
-     * @return whether matching may backtrack: two combinators that look at all
-     * ancestors or all previous siblings, or selectors nested left of the last
-     * compound. Otherwise matching is linear and is not memoized.
+     * @return whether matching is memoized. A relative selector (its results kept
+     * for one anchor) is when it may backtrack: two combinators, the leading one
+     * included, that look at all ancestors or all previous siblings. Any other
+     * selector (its results kept for the document) is when it has one: each
+     * element would look at all its previous siblings again, time with the square
+     * of the siblings. Both are when selectors are nested left of the last
+     * compound. Otherwise matching is linear.
      */
     private boolean canBacktrack() {
-        int searching = 0;
+        int searching = relativeCombinator == DESCENDANT || relativeCombinator == SUBSEQUENT_SIBLING ? 1 : 0;
         for (int c : combinators) {
             if (c == DESCENDANT || c == SUBSEQUENT_SIBLING) {
                 searching++;
             }
         }
-        if (searching >= 2) {
+        if (searching >= (relativeCombinator < 0 ? 1 : 2)) {
             return true;
         }
         for (int i = 0; i < compounds.size() - 1; i++) {
@@ -96,22 +100,21 @@ public class ComplexSelector {
         if (!(anchor instanceof Node)) {
             return false;
         }
-        MatchMemo memo = backtracks ? MatchMemo.begin() : null;
-        try {
-            if (relativeCombinator == DESCENDANT || relativeCombinator == CHILD) {
-                return anyInSubtree(memo, ((Node) anchor).getFirstChild(), anchor, attRes, treeRes);
-            }
-            for (Node sibling = ((Node) anchor).getNextSibling(); sibling != null; sibling = sibling.getNextSibling()) {
-                if (matchesInSubtree(memo, sibling, anchor, attRes, treeRes)) {
-                    return true;
-                }
-            }
-            return false;
-        } finally {
-            if (memo != null) {
-                memo.end();
+        // The results depend on the anchor, and no later match asks about the same
+        // anchor again (the selector the :has() is in keeps its result), so they are
+        // kept for this match only: in the memo of the document they added up to the
+        // number of anchors times the elements each looked at. Selectors nested in
+        // the compounds still use the memo of the match in progress.
+        MatchMemo memo = backtracks ? new MatchMemo() : null;
+        if (relativeCombinator == DESCENDANT || relativeCombinator == CHILD) {
+            return anyInSubtree(memo, ((Node) anchor).getFirstChild(), anchor, attRes, treeRes);
+        }
+        for (Node sibling = ((Node) anchor).getNextSibling(); sibling != null; sibling = sibling.getNextSibling()) {
+            if (matchesInSubtree(memo, sibling, anchor, attRes, treeRes)) {
+                return true;
             }
         }
+        return false;
     }
 
     private boolean anyInSubtree(MatchMemo memo, Node first, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
