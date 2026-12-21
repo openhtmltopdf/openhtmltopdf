@@ -127,9 +127,10 @@ public abstract class AWTFSImage implements FSImage {
                 }
 
                 if (currentWith != targetWidth || currentHeight != targetHeight) {
-                    if (ImageUtil.exceedsPixelLimit(targetWidth, targetHeight)) {
-                        blankWidth = targetWidth;
-                        blankHeight = targetHeight;
+                    if (ImageUtil.scaledExceedsPixelLimit(currentWith, currentHeight, targetWidth, targetHeight)) {
+                        // A side of 0 or less keeps the side of the image when scaled, so check that size.
+                        blankWidth = targetWidth <= 0 ? currentWith : targetWidth;
+                        blankHeight = targetHeight <= 0 ? currentHeight : targetHeight;
                     } else {
                         blankWidth = -1;
                         img = ImageUtil.getScaledInstance(img, targetWidth, targetHeight);

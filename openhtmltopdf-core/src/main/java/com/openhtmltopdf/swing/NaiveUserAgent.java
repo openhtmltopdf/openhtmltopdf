@@ -22,6 +22,8 @@ package com.openhtmltopdf.swing;
 
 import java.io.*;
 import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLConnection;
@@ -35,6 +37,10 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiPredicate;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
@@ -104,10 +110,41 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
   private static final class Fetch {
     final NaiveUserAgent agent;
     final ExternalResourceType type;
+    /** When opening began, for {@link RenderLimits#getMaxResourceTime()}. */
+    final long start = System.nanoTime();
+    /** The URI last opened for this resource, after redirects. */
+    String finalUri;
 
     Fetch(NaiveUserAgent agent, ExternalResourceType type) {
       this.agent = agent;
       this.type = type;
+    }
+  }
+
+  /**
+   * The URI last passed to {@link #openStream(String, ExternalResourceType)} and where it
+   * led after redirects, so that an image found to be an SVG is checked at its final URI.
+   */
+  private String _lastOpened;
+  private String _lastFinal;
+
+  /**
+   * Disconnects an HTTP request whose headers have not arrived within the time left for
+   * the resource: the read timeout only bounds the wait for each packet, so headers sent
+   * a byte at a time would otherwise never time out.
+   */
+  private static final class Watchdog {
+    static final ScheduledThreadPoolExecutor EXECUTOR = new ScheduledThreadPoolExecutor(1, r -> {
+      Thread thread = new Thread(r, "openhtmltopdf-resource-timeout");
+      thread.setDaemon(true);
+      thread.setContextClassLoader(null);
+      return thread;
+    });
+
+    static {
+      EXECUTOR.setKeepAliveTime(10, TimeUnit.SECONDS);
+      EXECUTOR.allowCoreThreadTimeOut(true);
+      EXECUTOR.setRemoveOnCancelPolicy(true);
     }
   }
 
@@ -336,8 +373,14 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
    * as a raster image, so it is checked again as {@link ExternalResourceType#XML_SVG}.
    */
   protected boolean isSvgAllowed(String uri, String resolved) {
-    return checkAccessAllowed(uri, ExternalResourceType.XML_SVG, ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI) &&
-           checkAccessAllowed(resolved, ExternalResourceType.XML_SVG, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
+    if (!checkAccessAllowed(uri, ExternalResourceType.XML_SVG, ExternalResourceControlPriority.RUN_BEFORE_RESOLVING_URI) ||
+        !checkAccessAllowed(resolved, ExternalResourceType.XML_SVG, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI)) {
+      return false;
+    }
+    // Redirected: the content came from elsewhere, which was only checked as an image.
+    String redirected = resolved != null && resolved.equals(_lastOpened) ? _lastFinal : null;
+    return redirected == null || redirected.equals(resolved) ||
+           checkAccessAllowed(redirected, ExternalResourceType.XML_SVG, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
   }
 
   public FSUriResolver getDefaultUriResolver() {
@@ -383,17 +426,37 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
    * Opens a URI with the given timeouts. HTTP redirects are followed here, not by the JDK,
    * so that each target is checked like the first URI; file: URIs are only opened for
    * regular files, as they have no timeout and a FIFO or device would block or never end.
+   * Connecting, the headers and every redirect count against
+   * {@link RenderLimits#getMaxResourceTime()}: the timeouts are cut to the time left.
    */
   static InputStream openConnection(String uri, int connectTimeout, int readTimeout)
       throws URISyntaxException, IOException {
+    Fetch fetch = FETCH.get();
+    long start = fetch != null ? fetch.start : System.nanoTime();
+    long budget = ThreadCtx.limits().getMaxResourceTime();
     String current = uri;
 
     for (int redirects = 0; ; redirects++) {
       requireRegularFile(current);
 
-      URLConnection conn = new URI(current).toURL().openConnection();
-      conn.setConnectTimeout(connectTimeout);
-      conn.setReadTimeout(readTimeout);
+      long remaining = remainingMillis(start, budget);
+      if (remaining <= 0) {
+        timedOut(current);
+        throw new SocketTimeoutException(uri + " took longer than the limit of " + budget + " ms to open");
+      }
+
+      URLConnection conn;
+      try {
+        conn = new URI(current).toURL().openConnection();
+      } catch (IllegalArgumentException e) {
+        throw new MalformedURLException(current + ": " + e.getMessage());
+      }
+      conn.setConnectTimeout(clampTimeout(connectTimeout, remaining));
+      conn.setReadTimeout(clampTimeout(readTimeout, remaining));
+
+      if (fetch != null) {
+        fetch.finalUri = current;
+      }
 
       if (!(conn instanceof HttpURLConnection)) {
         return conn.getInputStream();
@@ -403,11 +466,28 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       http.setInstanceFollowRedirects(false);
 
       int code;
+      AtomicBoolean cutOff = new AtomicBoolean();
+      ScheduledFuture<?> watchdog = Watchdog.EXECUTOR.schedule(() -> {
+        cutOff.set(true);
+        http.disconnect();
+      }, remaining, TimeUnit.MILLISECONDS);
       try {
         code = http.getResponseCode();
       } catch (InterruptedIOException e) {
         timedOut(current);
         throw e;
+      } catch (IOException e) {
+        if (cutOff.get()) {
+          timedOut(current);
+          throw new SocketTimeoutException(uri + " took longer than the limit of " + budget + " ms to open");
+        }
+        throw e;
+      } finally {
+        watchdog.cancel(false);
+      }
+      if (cutOff.get()) {
+        timedOut(current);
+        throw new SocketTimeoutException(uri + " took longer than the limit of " + budget + " ms to open");
       }
 
       if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) {
@@ -426,6 +506,21 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
 
       current = redirectTarget(current, location);
     }
+  }
+
+  /** The milliseconds left of the budget since start, 0 or less when it is used up. */
+  private static long remainingMillis(long start, long budget) {
+    long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+    return budget - elapsed;
+  }
+
+  /**
+   * A timeout of at most the time left: 0, which is no timeout to the JDK, becomes the
+   * time left too.
+   */
+  private static int clampTimeout(int timeout, long remaining) {
+    long clamped = timeout <= 0 ? remaining : Math.min(timeout, remaining);
+    return (int) Math.max(1, Math.min(Integer.MAX_VALUE, clamped));
   }
 
   /**
@@ -488,7 +583,9 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
 
   /**
    * Throws a {@link FileNotFoundException} for a file: URI, or a jar: URI in a file, that
-   * does not name a regular file, such as a FIFO, a device or a directory.
+   * does not name a regular file, such as a FIFO, a device or a directory. A file is
+   * local when the JDK opens it as one: no host, or the host "~" or "localhost", whatever
+   * the port or user.
    */
   private static void requireRegularFile(String uri) throws IOException, URISyntaxException {
     String file;
@@ -500,30 +597,42 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       return;
     }
 
-    URI parsed = new URI(file);
-    String authority = parsed.getAuthority();
-    if (authority != null && !authority.isEmpty() && !authority.equalsIgnoreCase("localhost")) {
-      // A file on another host (UNC), left to the JDK as before.
-      return;
-    }
+    try {
+      URI parsed = new URI(file);
+      String host = parsed.toURL().getHost();
+      if (host != null && !host.isEmpty() && !host.equals("~") && !host.equalsIgnoreCase("localhost")) {
+        // A file on another host (UNC), left to the JDK as before.
+        return;
+      }
 
-    File path = parsed.isOpaque() ?
-        new File(parsed.getSchemeSpecificPart()) :
-        new File(new URI("file", null, parsed.getPath(), null));
-    if (!Files.isRegularFile(path.toPath())) {
-      throw new FileNotFoundException(uri + " is not a regular file");
+      File path = parsed.isOpaque() ?
+          new File(parsed.getSchemeSpecificPart()) :
+          new File(new URI("file", null, parsed.getPath(), null));
+      if (Files.isRegularFile(path.toPath())) {
+        return;
+      }
+    } catch (IllegalArgumentException | MalformedURLException e) {
+      // Such as a path with a NUL character (InvalidPathException), or none at all: no file to open.
     }
+    throw new FileNotFoundException(uri + " is not a regular file");
   }
 
-  /** host:port of an http(s) URI, or null for any other. */
-  private static String hostKey(String uri) {
-    if (uri == null ||
-        !(uri.regionMatches(true, 0, "http:", 0, 5) || uri.regionMatches(true, 0, "https:", 0, 6))) {
+  /**
+   * scheme://host:port of an http(s) URI, with the default port filled in, or null for
+   * any other.
+   */
+  static String hostKey(String uri) {
+    boolean https = uri != null && uri.regionMatches(true, 0, "https:", 0, 6);
+    if (uri == null || !(https || uri.regionMatches(true, 0, "http:", 0, 5))) {
       return null;
     }
     try {
       URI parsed = new URI(uri);
-      return parsed.getHost() == null ? null : parsed.getHost().toLowerCase(Locale.ROOT) + ":" + parsed.getPort();
+      if (parsed.getHost() == null) {
+        return null;
+      }
+      int port = parsed.getPort() != -1 ? parsed.getPort() : https ? 443 : 80;
+      return (https ? "https://" : "http://") + parsed.getHost().toLowerCase(Locale.ROOT) + ":" + port;
     } catch (URISyntaxException e) {
       return null;
     }
@@ -568,8 +677,17 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
     return true;
   }
 
-  private long maxResourceTime() {
-    return ThreadCtx.limits().getMaxResourceTime();
+  /**
+   * The time left to read a resource whose opening began at the fetch's start: opening
+   * it, with its redirects, counted against the same budget.
+   */
+  private static long timeLeft(Fetch fetch) {
+    return Math.max(1, remainingMillis(fetch.start, ThreadCtx.limits().getMaxResourceTime()));
+  }
+
+  /** The URI the resource was read from, after redirects. */
+  private static String finalUri(Fetch fetch, String uri) {
+    return fetch.finalUri != null ? fetch.finalUri : uri;
   }
 
   /** Remembers the host as timed out when a read times out or runs out of time. */
@@ -654,6 +772,9 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
   protected InputStream openStream(String uri, ExternalResourceType type) {
     java.io.InputStream is = null;
     Fetch previous = FETCH.get();
+    Fetch fetch = new Fetch(this, type);
+    _lastOpened = uri;
+    _lastFinal = null;
 
     try {
       String protocol = extractProtocol(uri);
@@ -662,7 +783,7 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
         return null;
       }
 
-      FETCH.set(new Fetch(this, type));
+      FETCH.set(fetch);
 
       if (hasProtocolFactory(protocol)) {
         FSStream stream = getProtocolFactory(protocol).getUrl(uri);
@@ -684,7 +805,9 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       restoreFetch(previous);
     }
 
-    return trackTimeouts(OpenUtil.limit(is, _maxResourceSize, maxResourceTime(), uri), uri);
+    String read = finalUri(fetch, uri);
+    _lastFinal = read;
+    return trackTimeouts(OpenUtil.limit(is, _maxResourceSize, timeLeft(fetch), read), read);
   }
 
   /**
@@ -704,6 +827,7 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
   protected Reader openReader(String uri, ExternalResourceType type) {
     InputStream is = null;
     Fetch previous = FETCH.get();
+    Fetch fetch = new Fetch(this, type);
 
     try {
       String protocol = extractProtocol(uri);
@@ -712,12 +836,13 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
         return null;
       }
 
-      FETCH.set(new Fetch(this, type));
+      FETCH.set(fetch);
 
       if (hasProtocolFactory(protocol)) {
         FSStream stream = getProtocolFactory(protocol).getUrl(uri);
         Reader reader = stream == null ? null : stream.getReader();
-        return trackTimeouts(OpenUtil.limit(reader, _maxResourceSize, maxResourceTime(), uri), uri);
+        String read = finalUri(fetch, uri);
+        return trackTimeouts(OpenUtil.limit(reader, _maxResourceSize, timeLeft(fetch), read), read);
       } else {
         try {
           is = openWithTimeouts(uri);
@@ -735,7 +860,8 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       restoreFetch(previous);
     }
 
-    is = trackTimeouts(OpenUtil.limit(is, _maxResourceSize, maxResourceTime(), uri), uri);
+    String read = finalUri(fetch, uri);
+    is = trackTimeouts(OpenUtil.limit(is, _maxResourceSize, timeLeft(fetch), read), read);
     return is == null ? null : new InputStreamReader(is, StandardCharsets.UTF_8);
   }
 

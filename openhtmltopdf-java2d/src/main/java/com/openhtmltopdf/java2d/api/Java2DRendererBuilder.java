@@ -14,6 +14,7 @@ import com.openhtmltopdf.outputdevice.helper.PageDimensions;
 import com.openhtmltopdf.outputdevice.helper.UnicodeImplementation;
 import com.openhtmltopdf.render.RenderingContext;
 import com.openhtmltopdf.swing.EmptyReplacedElement;
+import com.openhtmltopdf.util.OpenUtil;
 
 /**
  * Build a Java2D renderer for a given HTML. The renderer allows to get a
@@ -120,7 +121,13 @@ public class Java2DRendererBuilder extends BaseRendererBuilder<Java2DRendererBui
 	}
 
 	public Java2DRenderer buildJava2DRenderer() {
-		return buildJava2DRenderer(this.applyDiagnosticConsumer());
+		Closeable d = this.applyDiagnosticConsumer();
+		try {
+			return buildJava2DRenderer(d);
+		} catch (RuntimeException | Error e) {
+			OpenUtil.closeQuietly(d);
+			throw e;
+		}
 	}
 
 	public Java2DRenderer buildJava2DRenderer(Closeable diagnosticConsumer) {
