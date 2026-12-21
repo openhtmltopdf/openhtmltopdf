@@ -383,6 +383,14 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
            checkAccessAllowed(redirected, ExternalResourceType.XML_SVG, ExternalResourceControlPriority.RUN_AFTER_RESOLVING_URI);
   }
 
+  /**
+   * Whether the resource this user agent opened last was the given resolved URI and was read
+   * from that URI itself, not from where a redirect led, so that it may be cached under it.
+   */
+  public boolean wasReadFrom(String resolvedUri) {
+    return resolvedUri != null && resolvedUri.equals(_lastOpened) && resolvedUri.equals(_lastFinal);
+  }
+
   public FSUriResolver getDefaultUriResolver() {
     return DEFAULT_URI_RESOLVER;
   }

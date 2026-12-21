@@ -103,9 +103,9 @@ public class Java2DFontResolver implements FontResolver {
 
                 try {
                     if (_cacheFonts && supplier instanceof FontFaceFontSupplier) {
-                        // A font of the document: loaded through the user agent, with its
-                        // checks, every time, and cached by its content.
-                        _font = FontCache.getTrueTypeFontByContent(supplier);
+                        // A font of the document: cached only where the checks of this render
+                        // would let it through, see FontFaceFontSupplier.cachedFont().
+                        _font = ((FontFaceFontSupplier) supplier).cachedFont();
                     } else {
                         // Suppliers that can not identify their font have a null cache key, in which
                         // case the font is created without being cached.

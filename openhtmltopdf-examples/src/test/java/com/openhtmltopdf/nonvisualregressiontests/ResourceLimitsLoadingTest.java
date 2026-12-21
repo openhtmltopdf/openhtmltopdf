@@ -709,6 +709,36 @@ public class ResourceLimitsLoadingTest {
     }
 
     /**
+     * A font of a document read from its URI itself is cached under that URI for later
+     * renders, but only used by a render whose size limit it fits.
+     */
+    @Test(timeout = 30_000)
+    public void testCachedFontRespectsSizeLimit() throws IOException {
+        byte[] karla;
+        try (InputStream in = ResourceLimitsLoadingTest.class.getResourceAsStream("/visualtest/html/fonts/Karla-Bold.ttf")) {
+            karla = OpenUtilForTest.readAll(in);
+        }
+        try (TestServer server = new TestServer((path, out) -> {
+            out.write(("HTTP/1.0 200 OK\r\nContent-Length: " + karla.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.write(karla);
+        })) {
+            String html = "<html><head><style>@page { size: 100px 100px; margin: 0 }" +
+                " @font-face { font-family: sized; src: url('" + server.url("/sized.ttf") + "') }" +
+                " body { font-family: sized }</style></head><body>x</body></html>";
+
+            java2d(html, (uri, type) -> true);
+            java2d(html, (uri, type) -> true);
+            assertEquals("the font was cached", 1, server.count("/sized.ttf"));
+
+            Java2DRendererBuilder builder = new Java2DRendererBuilder();
+            builder.withHtmlContent(html, null);
+            builder.useRenderLimits(RenderLimits.DEFAULT.withMaxResourceSize(karla.length - 1));
+            builder.toPageProcessor(new BufferedImagePageProcessor(BufferedImage.TYPE_INT_RGB, 1.0)).runFirstPage();
+            assertEquals("a render with a smaller limit fetched it itself", 2, server.count("/sized.ttf"));
+        }
+    }
+
+    /**
      * A renderer whose construction failed, such as for a document past the depth
      * limit, left its shared context, and so its limits, registered with the thread.
      */

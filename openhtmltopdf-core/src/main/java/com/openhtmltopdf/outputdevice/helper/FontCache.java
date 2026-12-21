@@ -40,10 +40,35 @@ public class FontCache {
     private static class CachedFont {
         private final Font font;
         private final long lastModified;
+        /** The size of the resource the font was created from, or -1 if not known. */
+        private final long length;
 
         private CachedFont(Font font, long lastModified) {
+            this(font, lastModified, -1);
+        }
+
+        private CachedFont(Font font, long lastModified, long length) {
             this.font = font;
             this.lastModified = lastModified;
+            this.length = length;
+        }
+    }
+
+    /**
+     * The bytes of a font as a user agent fetched them, see
+     * {@link FontCache#getTrueTypeFontByUri(String, long, FSSupplier)}.
+     */
+    public static final class FetchedFont {
+        private final byte[] bytes;
+        private final boolean cacheable;
+
+        /**
+         * @param cacheable whether the bytes may be cached under the URI they were fetched for:
+         *                  false when they were read from elsewhere, such as where a redirect led.
+         */
+        public FetchedFont(byte[] bytes, boolean cacheable) {
+            this.bytes = bytes;
+            this.cacheable = cacheable;
         }
     }
 
@@ -143,6 +168,37 @@ public class FontCache {
         }
 
         return getTrueTypeFont(bytes);
+    }
+
+    /**
+     * Returns the true type font of a document cached under its resolved URI, if it was cached
+     * from a resource no larger than the given size limit; otherwise fetches it again, so that
+     * the fetch is checked as the caller's render requires. The fetched font is cached under the
+     * URI only if the fetcher says it may be, and is created at most once for the same content.
+     *
+     * @return the font, or null if the fetcher did not fetch one.
+     */
+    public static Font getTrueTypeFontByUri(String uri, long maxResourceSize, FSSupplier<FetchedFont> fetcher)
+            throws IOException, FontFormatException {
+        CachedFont cached = CACHE.get(uri);
+
+        if (cached != null && cached.length >= 0 && cached.length <= maxResourceSize) {
+            return cached.font;
+        }
+
+        FetchedFont fetched = fetcher.supply();
+
+        if (fetched == null) {
+            return null;
+        }
+
+        Font font = getTrueTypeFont(fetched.bytes);
+
+        if (fetched.cacheable && font != null) {
+            CACHE.put(uri, new CachedFont(font, FSSupplier.UNKNOWN_LAST_MODIFIED, fetched.bytes.length));
+        }
+
+        return font;
     }
 
     /**

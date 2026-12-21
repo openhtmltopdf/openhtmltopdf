@@ -1,6 +1,9 @@
 package com.openhtmltopdf.outputdevice.helper;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
+
 
 import org.junit.Test;
 
@@ -29,15 +32,41 @@ public class FontFaceFontSupplierTest {
     }
 
     /**
-     * The font cache is shared by all renders: a font of a document keyed on its URI would
-     * be used by the next render without its access control, size limit or redirect
-     * checks. Such fonts have no key and are cached by content instead.
+     * The same relative src in two documents usually refers to two different fonts.
      */
     @Test
-    public void testNoUriKey() {
-        assertNull(cacheKey("file:/documents/one/index.html", "font.ttf"));
-        assertNull(cacheKey("file:/documents/one/index.html", "http://example.com/font.ttf"));
+    public void testRelativeSrcIsResolvedAgainstBaseUri() {
+        String one = cacheKey("file:/documents/one/index.html", "font.ttf");
+        String two = cacheKey("file:/documents/two/index.html", "font.ttf");
+
+        assertEquals("file:/documents/one/font.ttf", one);
+        assertEquals("file:/documents/two/font.ttf", two);
+        assertNotEquals(one, two);
+    }
+
+    @Test
+    public void testAbsoluteSrcIsUsedAsIs() {
+        assertEquals("http://example.com/font.ttf",
+                cacheKey("file:/documents/one/index.html", "http://example.com/font.ttf"));
+    }
+
+    /**
+     * Without a base URI we can not tell which font a relative src refers to, so it must not be
+     * cached at all.
+     */
+    @Test
+    public void testUnresolvableSrcIsNotCacheable() {
         assertNull(cacheKey(null, "font.ttf"));
-        assertNull(cacheKey(null, "DATA:font/ttf;base64,AAEAAAALAIAAAwAwT1MvMg8SBfoAAAC8AAAAYGNtYXA"));
+    }
+
+    /**
+     * A data URI carries the font itself and is checked by the user agent every time, so it is
+     * cached by content, not by a key of its own: in any case of the scheme.
+     */
+    @Test
+    public void testDataSrcHasNoKey() {
+        String src = "data:font/ttf;base64,AAEAAAALAIAAAwAwT1MvMg8SBfoAAAC8AAAAYGNtYXA";
+        assertNull(cacheKey("file:/documents/one/index.html", src));
+        assertNull(cacheKey("file:/documents/one/index.html", "DATA" + src.substring(4)));
     }
 }
