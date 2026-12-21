@@ -59,6 +59,10 @@ public class LineBreakContext {
     private int _followingGlueWidth;
     private byte _textDirection = BidiSplitter.LTR;
 
+    // The first line feed in the master text at or after _lineFeedSearchedFrom, or -1.
+    private int _lineFeedSearchedFrom = -1;
+    private int _lineFeed = -1;
+
     // These keep track of our attempts to move to a newline
     // before outputting the same content.
     // Due to several infinite loop bugs, we only allow
@@ -120,6 +124,7 @@ public class LineBreakContext {
     
     public void setMaster(String master) {
         _master = master;
+        _lineFeedSearchedFrom = -1;
     }
     
     public int getStart() {
@@ -130,8 +135,63 @@ public class LineBreakContext {
         _start = start;
     }
     
+    /**
+     * Copies the rest of the master text. Prefer {@link #getRemainingLength()},
+     * {@link #charAtStart()} and {@link #remainingStartsWith(String)}, which do not
+     * copy: a long text is broken into many lines.
+     */
     public String getStartSubstring() {
         return _master.substring(_start);
+    }
+
+    /**
+     * The number of characters of the master text from the start on.
+     */
+    public int getRemainingLength() {
+        return _master.length() - _start;
+    }
+
+    /**
+     * The character at the start, which must be before the end of the master text.
+     */
+    public char charAtStart() {
+        return _master.charAt(_start);
+    }
+
+    /**
+     * Whether the master text continues with <code>prefix</code> from the start.
+     */
+    public boolean remainingStartsWith(String prefix) {
+        return _master.startsWith(prefix, _start);
+    }
+
+    /**
+     * The offset from the start of the next line feed in the master text, or -1 if
+     * there is none. Remembered, so that a long text without one is searched once
+     * rather than once per line.
+     */
+    public int indexOfLineFeedFromStart() {
+        if (_lineFeedSearchedFrom < 0 || _start < _lineFeedSearchedFrom ||
+            (_lineFeed >= 0 && _lineFeed < _start)) {
+            _lineFeedSearchedFrom = _start;
+            _lineFeed = _master.indexOf(WhitespaceStripper.EOLC, _start);
+        }
+        return _lineFeed < 0 ? -1 : _lineFeed - _start;
+    }
+
+    /**
+     * Copies what breaking a piece of text sets from <code>other</code>, so that
+     * {@link Breaker} can undo an attempt.
+     */
+    void copyBreakResult(LineBreakContext other) {
+        _end = other._end;
+        _width = other._width;
+        _unbreakable = other._unbreakable;
+        _needsNewLine = other._needsNewLine;
+        _endsOnSoftHyphen = other._endsOnSoftHyphen;
+        _nextWidth = other._nextWidth;
+        _endsOnWordBreak = other._endsOnWordBreak;
+        _endsInHangingSpace = other._endsInHangingSpace;
     }
     
     public String getCalculatedSubstring() {
