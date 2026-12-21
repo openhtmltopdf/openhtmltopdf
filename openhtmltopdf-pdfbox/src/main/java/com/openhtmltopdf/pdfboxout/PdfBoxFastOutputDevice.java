@@ -889,8 +889,9 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
         }
     }
 
-    // Dashes of one stroke outlined in full; issue 290's boxes, dozens of pages
-    // long, have a few thousand. Beyond, only the parts near the page are outlined.
+    // Dashes of one stroke outlined; issue 290's boxes, dozens of pages long,
+    // have a few thousand. Beyond, only the parts near the page are outlined, and
+    // if those still have more, they are outlined solid.
     private static final int MAX_OUTLINED_DASHES = 100_000;
 
     /**
@@ -903,12 +904,22 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
         BasicStroke stroke = (BasicStroke) _stroke;
         float[] dash = stroke.getDashArray();
         double period = 0;
+        double dashesPerPeriod = 0;
         if (dash != null) {
             for (float d : dash) {
                 period += d;
             }
+            if (dash.length % 2 == 1) {
+                // An odd count repeats with on and off swapped, so the pattern
+                // only comes back after two rounds.
+                period *= 2;
+                dashesPerPeriod = dash.length;
+            } else {
+                dashesPerPeriod = dash.length / 2;
+            }
         }
-        if (!(period > 0) || pathLength(device) / period <= MAX_OUTLINED_DASHES) {
+        if (!(period > 0) || !Double.isFinite(period)
+                || pathLength(device) / period * dashesPerPeriod <= MAX_OUTLINED_DASHES) {
             return stroke.createStrokedShape(device);
         }
 
@@ -917,9 +928,10 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
         window.setRect(window.getX() - grow, window.getY() - grow,
                 window.getWidth() + 2 * grow, window.getHeight() + 2 * grow);
 
-        Path2D.Double result = new Path2D.Double();
+        List<Path2D.Double> parts = new ArrayList<>();
+        List<Double> starts = new ArrayList<>();
+        double nearLength = 0;
         Path2D.Double part = null;
-        double partStart = 0;
         double dist = 0;
         double startX = 0, startY = 0, curX = 0, curY = 0;
         double[] coords = new double[6];
@@ -928,7 +940,6 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
             int type = it.currentSegment(coords);
             if (type == PathIterator.SEG_MOVETO) {
                 // Java's dashing starts over with each subpath.
-                appendStroked(result, part, stroke, partStart, period);
                 part = null;
                 startX = curX = coords[0];
                 startY = curY = coords[1];
@@ -940,20 +951,19 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
             double len = Math.hypot(x - curX, y - curY);
             double[] t = clipSegment(curX, curY, x, y, window);
             if (t == null) {
-                appendStroked(result, part, stroke, partStart, period);
                 part = null;
             } else {
                 double ax = curX + t[0] * (x - curX), ay = curY + t[0] * (y - curY);
                 double bx = curX + t[1] * (x - curX), by = curY + t[1] * (y - curY);
                 if (part == null || t[0] > 0) {
-                    appendStroked(result, part, stroke, partStart, period);
                     part = new Path2D.Double();
                     part.moveTo(ax, ay);
-                    partStart = dist + t[0] * len;
+                    parts.add(part);
+                    starts.add(dist + t[0] * len);
                 }
                 part.lineTo(bx, by);
+                nearLength += (t[1] - t[0]) * len;
                 if (t[1] < 1) {
-                    appendStroked(result, part, stroke, partStart, period);
                     part = null;
                 }
             }
@@ -961,17 +971,32 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
             curX = x;
             curY = y;
         }
-        appendStroked(result, part, stroke, partStart, period);
+
+        // A page as large as PDF allows, or a hair-thin stroke, still has more
+        // dashes near the page than are worth outlining one by one.
+        boolean solid = nearLength / period * dashesPerPeriod > MAX_OUTLINED_DASHES;
+        BasicStroke solidStroke = solid
+                ? new BasicStroke(stroke.getLineWidth(), stroke.getEndCap(), stroke.getLineJoin(), stroke.getMiterLimit())
+                : null;
+        Path2D.Double result = new Path2D.Double();
+        for (int i = 0; i < parts.size(); i++) {
+            if (solid) {
+                result.append(solidStroke.createStrokedShape(parts.get(i)), false);
+            } else {
+                appendStroked(result, parts.get(i), stroke, starts.get(i), period);
+            }
+        }
         return result;
     }
 
     private static void appendStroked(Path2D result, Path2D part, BasicStroke stroke, double start, double period) {
-        if (part == null) {
-            return;
+        double phase = stroke.getDashPhase();
+        if (!Double.isFinite(phase)) {
+            phase = 0;
         }
-        float phase = (float) ((stroke.getDashPhase() + start) % period);
+        phase = ((phase % period) + (start % period)) % period;
         BasicStroke from = new BasicStroke(stroke.getLineWidth(), stroke.getEndCap(), stroke.getLineJoin(),
-                stroke.getMiterLimit(), stroke.getDashArray(), phase);
+                stroke.getMiterLimit(), stroke.getDashArray(), (float) phase);
         result.append(from.createStrokedShape(part), false);
     }
 
