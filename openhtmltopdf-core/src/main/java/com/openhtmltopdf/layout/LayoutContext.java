@@ -106,6 +106,9 @@ public class LayoutContext implements CssContext {
     private boolean _mayCheckKeepTogether = true;
 
     private boolean _inAvoidRunRelayout = false;
+    private boolean _layingOutOnce = false;
+    private int _skippedRelayouts = 0;
+    private boolean _buildingColumnCopy = false;
 
     private int _pageClearRetryDepth = 0;
 
@@ -620,6 +623,44 @@ public class LayoutContext implements CssContext {
 
     public void setInWidowsRelayout(boolean inWidowsRelayout) {
         _inWidowsRelayout = inWidowsRelayout;
+    }
+
+    /**
+     * Whether a float or an inline-block is being laid out again, at a new position,
+     * or laid out only to measure it. Floats and inline-blocks nested inside it are
+     * then laid out once, without layouts again of their own, so these do not
+     * multiply with the nesting depth.
+     */
+    public boolean isLayingOutOnce() {
+        return _layingOutOnce;
+    }
+
+    public void setLayingOutOnce(boolean layingOutOnce) {
+        _layingOutOnce = layingOutOnce;
+    }
+
+    /**
+     * Counts the layouts left out while {@link #isLayingOutOnce()}, so a caller can
+     * tell whether its layout came out as it would have without that.
+     */
+    public void countSkippedRelayout() {
+        _skippedRelayouts++;
+    }
+
+    public int getSkippedRelayouts() {
+        return _skippedRelayouts;
+    }
+
+    /**
+     * Whether the boxes being built are the copy of a column container's content that
+     * sits next to its column box and is never laid out.
+     */
+    public boolean isBuildingColumnCopy() {
+        return _buildingColumnCopy;
+    }
+
+    public void setBuildingColumnCopy(boolean buildingColumnCopy) {
+        _buildingColumnCopy = buildingColumnCopy;
     }
 
     public boolean isMayCheckKeepTogether() {
