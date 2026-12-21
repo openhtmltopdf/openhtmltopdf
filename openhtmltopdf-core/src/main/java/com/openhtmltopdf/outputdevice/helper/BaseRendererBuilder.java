@@ -186,7 +186,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	 */
 	public final TFinalClass useProtocolsStreamImplementation(FSStreamFactory factory, Set<String> protocols) {
 		for (String protocol : protocols) {
-			state._streamFactoryMap.put(protocol, factory);
+			state._streamFactoryMap.put(protocol.toLowerCase(java.util.Locale.ROOT), factory);
 		}
 		return (TFinalClass) this;
 	}
@@ -208,7 +208,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	 */
 	public final TFinalClass useProtocolsStreamImplementation(FSStreamFactory factory, String... protocols) {
 		for (String protocol : protocols) {
-			state._streamFactoryMap.put(protocol, factory);
+			state._streamFactoryMap.put(protocol.toLowerCase(java.util.Locale.ROOT), factory);
 		}
 		return (TFinalClass) this;
 	}
@@ -439,7 +439,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	 * @return this for method chaining
 	 */
 	public final TFinalClass useRenderLimits(RenderLimits limits) {
-		state._renderLimits = limits;
+		state._renderLimits = java.util.Objects.requireNonNull(limits, "limits");
 		return (TFinalClass) this;
 	}
 

@@ -573,9 +573,11 @@ public abstract class AbstractOutputDevice implements OutputDevice {
     }
 
     private static boolean isTooManyTiles(long across, long down) {
-        if (across * down > maxBackgroundTiles()) {
+        long max = maxBackgroundTiles();
+        // Divided rather than multiplied: a count of over 3 billion each way would overflow.
+        if (across > 0 && down > max / across) {
             XRLog.log(Level.WARNING, LogMessageId.LogMessageId2Param.GENERAL_BACKGROUND_TILES_LIMIT,
-                    across * down, maxBackgroundTiles());
+                    across > Long.MAX_VALUE / down ? Long.MAX_VALUE : across * down, max);
             return true;
         }
         return false;

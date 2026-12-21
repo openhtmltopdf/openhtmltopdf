@@ -119,12 +119,13 @@ public class OpenUtil {
         return new FilterInputStream(is) {
             private long count;
 
-            private int counted(int n) throws IOException {
+            private long counted(long n) throws IOException {
                 if (n > 0) {
-                    count += n;
-                    if (count > maxBytes) {
+                    // Compared before adding, so that the count can not overflow.
+                    if (n > maxBytes - count) {
                         throw new IOException(what + " is larger than the limit of " + maxBytes + " bytes");
                     }
+                    count += n;
                 }
                 return n;
             }
@@ -140,14 +141,12 @@ public class OpenUtil {
 
             @Override
             public int read(byte[] b, int off, int len) throws IOException {
-                return counted(super.read(b, off, len));
+                return (int) counted(super.read(b, off, len));
             }
 
             @Override
             public long skip(long n) throws IOException {
-                long skipped = super.skip(n);
-                counted((int) Math.min(skipped, Integer.MAX_VALUE));
-                return skipped;
+                return counted(super.skip(n));
             }
 
             @Override
@@ -168,12 +167,13 @@ public class OpenUtil {
         return new FilterReader(reader) {
             private long count;
 
-            private int counted(int n) throws IOException {
+            private long counted(long n) throws IOException {
                 if (n > 0) {
-                    count += n;
-                    if (count > maxChars) {
+                    // Compared before adding, so that the count can not overflow.
+                    if (n > maxChars - count) {
                         throw new IOException(what + " is larger than the limit of " + maxChars + " characters");
                     }
+                    count += n;
                 }
                 return n;
             }
@@ -189,14 +189,12 @@ public class OpenUtil {
 
             @Override
             public int read(char[] cbuf, int off, int len) throws IOException {
-                return counted(super.read(cbuf, off, len));
+                return (int) counted(super.read(cbuf, off, len));
             }
 
             @Override
             public long skip(long n) throws IOException {
-                long skipped = super.skip(n);
-                counted((int) Math.min(skipped, Integer.MAX_VALUE));
-                return skipped;
+                return counted(super.skip(n));
             }
 
             @Override

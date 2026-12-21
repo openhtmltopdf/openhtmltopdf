@@ -84,7 +84,10 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
 
         InputStream is = openStream(uriResolved);
 
-        if (is != null) {
+        if (is == null) {
+            // Likewise for one that could not be opened, such as on a silent server.
+            _imageCache.put(uriResolved, new ImageResource(uriResolved, null));
+        } else {
             try {
                 if (uriStr.toLowerCase(Locale.US).endsWith(".pdf")) {
                     // TODO: Implement PDF AS IMAGE
@@ -126,6 +129,9 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
                 _imageCache.put(uriResolved, resource);
             } catch (Exception e) {
                 XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.EXCEPTION_CANT_READ_IMAGE_FILE_FOR_URI, uriStr, e);
+                // Remember the failure, so that an image used many times, such as one past
+                // the size limit, is not read again for every use.
+                _imageCache.put(uriResolved, new ImageResource(uriResolved, null));
             } finally {
                 try {
                     is.close();

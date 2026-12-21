@@ -5,7 +5,8 @@ package com.openhtmltopdf.outputdevice.helper;
  * thread forever or exhaust the heap. The defaults suit ordinary documents; raise a
  * limit for documents that need more, or lower it for untrusted input.
  * <br><br>
- * Instances are immutable: each <code>with...</code> method returns a copy.
+ * Instances are immutable: each <code>with...</code> method returns a copy, and every
+ * limit must be positive.
  * <pre>
  * builder.useRenderLimits(RenderLimits.DEFAULT
  *     .withMaxPageCount(5_000)
@@ -29,14 +30,28 @@ public final class RenderLimits {
     private RenderLimits(int maxPageCount, long maxResourceSize, long maxPageImagePixels,
             int maxLayerNameLength, int maxLeaderLength, long maxBackgroundTiles,
             long maxOpacityGroupPixels, int maxTriangulatedPoints) {
-        this.maxPageCount = maxPageCount;
-        this.maxResourceSize = maxResourceSize;
-        this.maxPageImagePixels = maxPageImagePixels;
-        this.maxLayerNameLength = maxLayerNameLength;
-        this.maxLeaderLength = maxLeaderLength;
-        this.maxBackgroundTiles = maxBackgroundTiles;
-        this.maxOpacityGroupPixels = maxOpacityGroupPixels;
-        this.maxTriangulatedPoints = maxTriangulatedPoints;
+        this.maxPageCount = positive(maxPageCount, "maxPageCount");
+        this.maxResourceSize = positive(maxResourceSize, "maxResourceSize");
+        this.maxPageImagePixels = positive(maxPageImagePixels, "maxPageImagePixels");
+        this.maxLayerNameLength = positive(maxLayerNameLength, "maxLayerNameLength");
+        this.maxLeaderLength = positive(maxLeaderLength, "maxLeaderLength");
+        this.maxBackgroundTiles = positive(maxBackgroundTiles, "maxBackgroundTiles");
+        this.maxOpacityGroupPixels = positive(maxOpacityGroupPixels, "maxOpacityGroupPixels");
+        this.maxTriangulatedPoints = positive(maxTriangulatedPoints, "maxTriangulatedPoints");
+    }
+
+    private static int positive(int value, String name) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(name + " must be positive, not " + value);
+        }
+        return value;
+    }
+
+    private static long positive(long value, String name) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(name + " must be positive, not " + value);
+        }
+        return value;
     }
 
     /**
@@ -57,7 +72,7 @@ public final class RenderLimits {
     /**
      * The most bytes read from one external resource, such as an image, font, stylesheet
      * or embedded PDF, 128 MiB by default. A longer resource fails to load like a missing
-     * one.
+     * one. A resource read as text through a stream factory's reader counts characters.
      */
     public long getMaxResourceSize() {
         return maxResourceSize;

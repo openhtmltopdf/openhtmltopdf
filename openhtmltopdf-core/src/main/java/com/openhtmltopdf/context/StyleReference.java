@@ -36,6 +36,7 @@ import com.openhtmltopdf.extend.UserAgentCallback;
 import com.openhtmltopdf.extend.UserInterface;
 import com.openhtmltopdf.layout.SharedContext;
 import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.ThreadCtx;
 import com.openhtmltopdf.util.XRLog;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -151,6 +152,11 @@ public class StyleReference {
             }
 
             String sheetLayer = Selector.qualifyLayer(layer, info.getLayer());
+            if (sheetLayer != null && sheetLayer.length() > ThreadCtx.limits().getMaxLayerNameLength()) {
+                // Imports nested in layers add up their names, like nested @layer blocks.
+                XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.LOAD_UNABLE_TO_LOAD_CSS_FROM_URI, info.getUri());
+                continue;
+            }
             if (sheetLayer != null) {
                 sheet = sheet.inLayer(sheetLayer);
             }

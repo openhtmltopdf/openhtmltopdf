@@ -19,7 +19,7 @@ final class PageImageLimit {
      */
     static void check(double width, double height) {
         long max = ThreadCtx.limits().getMaxPageImagePixels();
-        if (width * height > max) {
+        if (!(width >= 0 && height >= 0) || width * height > max) {
             throw new LimitExceededException(
                 "A page image of " + (long) width + " x " + (long) height +
                 " pixels is larger than the limit of " + max + " pixels");

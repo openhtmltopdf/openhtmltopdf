@@ -294,6 +294,15 @@ public class CSSParser {
         String qualified = Selector.qualifyLayer(outer, name);
         if (qualified != null && qualified.length() > maxLayerNameLength()) {
             save(t);
+        }
+        return checkLayerLength(qualified);
+    }
+
+    /**
+     * Rejects the rule being parsed if this full layer name is longer than the limit.
+     */
+    private String checkLayerLength(String qualified) {
+        if (qualified != null && qualified.length() > maxLayerNameLength()) {
             throw new CSSParseException(
                 "A layer name, with the layers around it, may not be longer than " +
                 maxLayerNameLength() + " characters", getCurrentLine());
@@ -521,12 +530,12 @@ public class CSSParser {
         Token t = nextWithSave();
         if (t == Token.TK_IDENT && "layer".equals(getTokenValue(t))) {
             next();
-            info.setLayer(Selector.qualifyLayer(_layer, anonymousLayerName()));
+            info.setLayer(checkLayerLength(Selector.qualifyLayer(_layer, anonymousLayerName())));
             skip_whitespace();
         } else if (t == Token.TK_FUNCTION && "layer(".equals(getTokenValue(t))) {
             next();
             skip_whitespace();
-            info.setLayer(Selector.qualifyLayer(_layer, layerName()));
+            info.setLayer(checkLayerLength(Selector.qualifyLayer(_layer, layerName())));
             skip_whitespace();
             t = next();
             if (t != Token.TK_RPAREN) {

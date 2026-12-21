@@ -799,8 +799,18 @@ public class LineBox extends Box implements InlinePaintable {
 
                pageBoxAfter = c.getRootLayer().getFirstPage(c, this);
 
+               // Before this line's own footnotes are added to it: is the new page free?
+               boolean freeOfOthers = runHooks && hasFootnotes() &&
+                   !pageBoxAfter.isFootnoteReserved(c) && !overlapsFootnote(pageBoxAfter);
+
                if (runHooks) {
                    afterChangePage(c);
+               }
+
+               if (freeOfOthers) {
+                   // Whatever the page lacks now, its own footnotes took: a footnote as
+                   // tall as the page would reserve every next page in the same way.
+                   break;
                }
            }
         }

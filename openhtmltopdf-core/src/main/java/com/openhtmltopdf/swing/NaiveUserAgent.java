@@ -319,6 +319,11 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
    * render forever.
    */
   private static InputStream openWithTimeouts(String uri) throws URISyntaxException, IOException {
+    if (uri.regionMatches(true, 0, "jar:", 0, 4) && !uri.regionMatches(true, 4, "file:", 0, 5)) {
+      // The JDK downloads a jar: archive from any other scheme to a temporary file itself,
+      // with no timeout and no size limit, before our stream sees a byte.
+      throw new IOException("jar: URLs are only read from local files, not " + uri);
+    }
     URLConnection conn = new URI(uri).toURL().openConnection();
     conn.setConnectTimeout(DefaultHttpStreamFactory.CONNECTION_TIMEOUT);
     conn.setReadTimeout(DefaultHttpStreamFactory.READ_TIMEOUT);
@@ -344,7 +349,8 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       String protocol = extractProtocol(uri);
 
       if (hasProtocolFactory(protocol)) {
-        return OpenUtil.limit(getProtocolFactory(protocol).getUrl(uri).getStream(), _maxResourceSize, uri);
+        FSStream stream = getProtocolFactory(protocol).getUrl(uri);
+        return stream == null ? null : OpenUtil.limit(stream.getStream(), _maxResourceSize, uri);
       } else {
         try {
           is = OpenUtil.limit(openWithTimeouts(uri), _maxResourceSize, uri);
@@ -373,7 +379,8 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
       String protocol = extractProtocol(uri);
 
       if (hasProtocolFactory(protocol)) {
-        return OpenUtil.limit(getProtocolFactory(protocol).getUrl(uri).getReader(), _maxResourceSize, uri);
+        FSStream stream = getProtocolFactory(protocol).getUrl(uri);
+        return stream == null ? null : OpenUtil.limit(stream.getReader(), _maxResourceSize, uri);
       } else {
         try {
           is = OpenUtil.limit(openWithTimeouts(uri), _maxResourceSize, uri);
@@ -719,7 +726,7 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
     @Override
     public FSStream getUrl(String url) {
       int idxSeparator;
-      if (url != null && url.startsWith("data:") && (idxSeparator = url.indexOf(',')) > 0) {
+      if (url != null && url.regionMatches(true, 0, "data:", 0, 5) && (idxSeparator = url.indexOf(',')) > 0) {
         String data = url.substring(idxSeparator + 1);
         byte[] res;
         if (url.indexOf("base64,") == idxSeparator - 6 /* 6 = "base64,".length */) {
@@ -774,7 +781,7 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
         return null;
       }
 
-      if (uri.startsWith("data:")) {
+      if (uri.regionMatches(true, 0, "data:", 0, 5)) {
         return uri; //bypass URI "formatting" check for data uri, as we may have whitespace in the base64 encoded data
       }
 

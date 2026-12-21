@@ -441,7 +441,7 @@ public class SharedContext {
     }
 
     public void setRenderLimits(RenderLimits renderLimits) {
-        this.renderLimits = renderLimits;
+        this.renderLimits = java.util.Objects.requireNonNull(renderLimits, "renderLimits");
     }
 
     /**

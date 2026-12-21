@@ -35,7 +35,8 @@ public abstract class PdfDrawerBase implements FSObjectDrawer
         {
             // Through the user agent, so that its access control, stream factories, timeouts
             // and size limit apply as to any other resource.
-            byte[] pdfBytes = ctx.getUac().getBinaryResource(url, ExternalResourceType.PDF);
+            // The raw attribute: the user agent resolves it after its access check.
+            byte[] pdfBytes = ctx.getUac().getBinaryResource(pdfsrc, ExternalResourceType.PDF);
             if (pdfBytes == null) {
                 throw new IOException("Could not load the PDF at " + url);
             }

@@ -112,7 +112,10 @@ public class Java2DUserAgent extends NaiveUserAgent {
             XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.EXCEPTION_CANT_READ_IMAGE_FILE_FOR_URI, uri, e);
         }
 
-        // Failed.
-        return new ImageResource(resolved, null);
+        // Failed. Remember it, so that an image used many times, such as one past the
+        // size limit or on a silent server, is not fetched again for every use.
+        ImageResource failed = new ImageResource(resolved, null);
+        _imageCache.put(resolved, failed);
+        return failed;
     }
 }

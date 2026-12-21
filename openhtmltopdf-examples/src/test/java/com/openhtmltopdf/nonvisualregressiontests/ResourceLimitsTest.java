@@ -475,10 +475,138 @@ public class ResourceLimitsTest {
         }
     }
 
+    /**
+     * A footnote as tall as the page reserved every page the line was moved to, until the
+     * page limit stopped the render.
+     */
+    @Test(timeout = 20_000)
+    public void testFootnoteAsTallAsThePage() throws IOException {
+        String html =
+            "<html><head><style>@page{size:200px 200px;margin:0;@footnote{max-height:100%}}" +
+            " p{line-height:0;font-size:10px} span.fn{float:footnote}</style></head><body>" +
+            "<p>ffff<span class=\"fn\"><div style=\"height:200px\">footnote</div></span>ffff</p>" +
+            "</body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+            assertTrue(doc.getNumberOfPages() < 10);
+        }
+    }
+
+    /**
+     * An @import into a layer is held to the layer name limit like an @layer block.
+     */
+    @Test(timeout = 20_000)
+    public void testLongImportLayerName() throws IOException {
+        StringBuilder name = new StringBuilder("a");
+        for (int i = 0; i < 5000; i++) {
+            name.append(".a");
+        }
+        String html =
+            "<html><head><style>@import url('data:text/css,div%7Bbackground:%23000%7D') layer(" + name + ");" +
+            " @page { size: 100px 100px; margin: 0 } body { margin: 0 } div { width: 50px; height: 50px }" +
+            "</style></head><body><div></div></body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+            BufferedImage image = new PDFRenderer(doc).renderImageWithDPI(0, 96);
+            assertEquals("the import is dropped", 0xffffff, image.getRGB(25, 25) & 0xffffff);
+        }
+    }
+
+    /**
+     * The JDK downloads a remote jar: archive itself, without timeout or size limit, so
+     * only local jar: URLs are opened.
+     */
+    @Test(timeout = 20_000)
+    public void testRemoteJarIsNotOpened() throws IOException {
+        try (ServerSocket server = new ServerSocket(0)) {
+            List<Socket> accepted = new ArrayList<>();
+            Thread acceptor = new Thread(() -> {
+                try {
+                    while (true) {
+                        accepted.add(server.accept());
+                    }
+                } catch (IOException closed) {
+                    // The test is over.
+                }
+            });
+            acceptor.setDaemon(true);
+            acceptor.start();
+
+            String html = "<html><body><img src='jar:http://127.0.0.1:" + server.getLocalPort() + "/a.jar!/a.png'/></body></html>";
+            try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+                assertEquals(1, doc.getNumberOfPages());
+            }
+            assertTrue("no connection was made", accepted.isEmpty());
+        }
+    }
+
+    /**
+     * Schemes are case-insensitive: an upper-case DATA: URI reaches the data factory,
+     * which must read it rather than return nothing.
+     */
+    @Test(timeout = 20_000)
+    public void testUpperCaseDataUri() throws IOException {
+        String html =
+            "<html><head><style>@page { size: 100px 100px; margin: 0 } body { margin: 0 }</style></head><body>" +
+            "<img style='width: 50px; height: 50px' src='DATA:" + PNG.substring("data:".length()) + "'/>" +
+            "</body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+            BufferedImage image = new PDFRenderer(doc).renderImageWithDPI(0, 96);
+            assertTrue("the image is drawn", (image.getRGB(25, 25) & 0xffffff) != 0xffffff);
+        }
+    }
+
+    /**
+     * An image that fails to load is remembered for the render: used twenty times past
+     * the size limit, it was read twenty times.
+     */
+    @Test(timeout = 60_000)
+    public void testFailedImageIsReadOnce() throws IOException {
+        StringBuilder html = new StringBuilder("<html><body>");
+        for (int i = 0; i < 20; i++) {
+            html.append("<img src='ENDLESS://image.png'/>");
+        }
+        html.append("</body></html>");
+
+        EndlessStreamFactory factory = new EndlessStreamFactory();
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withHtmlContent(html.toString(), null);
+        // Registered in upper case, used in upper case: both match the lower-case key.
+        builder.useProtocolsStreamImplementation(factory, "Endless");
+        builder.useRenderLimits(RenderLimits.DEFAULT.withMaxResourceSize(1024 * 1024));
+        builder.toStream(new ByteArrayOutputStream());
+        builder.run();
+
+        assertEquals(1, factory.opened);
+    }
+
+    /**
+     * Limits must be positive, and there must be some.
+     */
+    @Test
+    public void testRenderLimitsAreValidated() {
+        try {
+            RenderLimits.DEFAULT.withMaxLeaderLength(-10);
+            fail("a negative limit is refused");
+        } catch (IllegalArgumentException expected) {
+            // As it should be.
+        }
+        try {
+            new PdfRendererBuilder().useRenderLimits(null);
+            fail("null is refused");
+        } catch (NullPointerException expected) {
+            // As it should be.
+        }
+    }
+
     /** Serves every URI as a stream of zeros that never ends. */
     private static class EndlessStreamFactory implements FSStreamFactory {
+        int opened;
+
         @Override
         public FSStream getUrl(String url) {
+            opened++;
             return new FSStream() {
                 @Override
                 public InputStream getStream() {
