@@ -82,7 +82,7 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
         }
 
 
-        InputStream is = openStream(uriResolved);
+        InputStream is = openStream(uriResolved, type);
 
         if (is == null) {
             // Likewise for one that could not be opened, such as on a silent server.
@@ -105,7 +105,9 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
                     if (SVGUriDetector.isSvgUri(uriResolved) ||
                         SVGUriDetector.looksLikeSvgContent(imgBytes)) {
 
-                        FSImage svgImage = buildSVGImage(uriResolved, imgBytes, _sharedContext.getDotsPerPixel());
+                        // Checked as an image so far: it is drawn as SVG, so it must pass that check too.
+                        FSImage svgImage = isSvgAllowed(uriStr, uriResolved) ?
+                                buildSVGImage(uriResolved, imgBytes, _sharedContext.getDotsPerPixel()) : null;
 
                         if (svgImage == null) {
                             // Cache the failure so that a background image used on every page
@@ -122,6 +124,8 @@ public class PdfBoxUserAgent extends NaiveUserAgent {
                     }
 
                     PdfBoxImage fsImage = new PdfBoxImage(imgBytes, uriStr);
+                    // Its size is read from the header; decoding it is what can fill the heap.
+                    checkImagePixels(fsImage.getWidth(), fsImage.getHeight(), uriStr);
                     scaleToOutputResolution(fsImage);
                     _outputDevice.realizeImage(fsImage);
                     resource = new ImageResource(uriResolved, fsImage);

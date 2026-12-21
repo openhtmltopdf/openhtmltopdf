@@ -268,6 +268,8 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	/**
 	 * Provides a w3c DOM Document acquired from an external source.
 	 *
+	 * The document may be nested at most {@link RenderLimits#getMaxDocumentDepth()} deep.
+	 *
 	 * @param doc the DOM of the HTML document
 	 * @param baseUri the base URI, it will be used to resolve future resources (images, etc.
 	 * @return this for method chaining
