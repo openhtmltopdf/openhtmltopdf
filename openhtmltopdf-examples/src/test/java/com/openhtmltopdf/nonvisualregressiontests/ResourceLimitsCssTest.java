@@ -164,6 +164,26 @@ public class ResourceLimitsCssTest {
     }
 
     /**
+     * Nested @layer blocks were bounded only by the layer name limit; raised,
+     * they overflowed the stack. Past the nesting limit the block is dropped.
+     */
+    @Test(timeout = 20_000)
+    public void testNestedLayerBlocks() throws IOException {
+        String html = HEAD + repeat("@layer {", 20_000) + "div { color: red }" + repeat("}", 20_000) +
+            "</style></head><body><div>x</div></body></html>";
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withHtmlContent(html, null);
+        builder.useRenderLimits(RenderLimits.DEFAULT.withMaxLayerNameLength(Integer.MAX_VALUE));
+        builder.toStream(os);
+        builder.testMode(true);
+        builder.run();
+        try (PDDocument doc = Loader.loadPDF(os.toByteArray())) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
+    }
+
+    /**
      * A long product in calc() is a deep tree, which overflowed the stack when it
      * was checked, evaluated or written out.
      */

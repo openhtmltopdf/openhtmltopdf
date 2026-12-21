@@ -364,12 +364,21 @@ public class CSSParser {
                 return true;
             } else if (t == Token.TK_LBRACE && names.size() <= 1) {
                 String outer = _layer;
-                _layer = qualifyLayer(outer, names.isEmpty() ? anonymousLayerName() : names.get(0), t);
+                String qualified = qualifyLayer(outer, names.isEmpty() ? anonymousLayerName() : names.get(0), t);
+                // Each nested block recurses; the layer name limit may be raised.
+                try {
+                    enterNesting();
+                } catch (CSSParseException e) {
+                    save(t);
+                    throw e;
+                }
+                _layer = qualified;
                 stylesheet.addContent(new LayerStatement(Collections.singletonList(_layer)));
                 try {
                     layerBlockContents(stylesheet);
                 } finally {
                     _layer = outer;
+                    leaveNesting(1);
                 }
                 return false;
             } else {
