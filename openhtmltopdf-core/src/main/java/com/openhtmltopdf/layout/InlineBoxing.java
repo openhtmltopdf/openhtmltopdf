@@ -23,8 +23,10 @@ package com.openhtmltopdf.layout;
 import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 
 import com.openhtmltopdf.util.LogMessageId;
@@ -93,7 +95,10 @@ public class InlineBoxing {
 
         Element blockElement = box.getElement();
         Paragraph para = c.getParagraphSplitter().lookupBlockElement(blockElement);
-        byte blockLayoutDirection = para.getActualDirection();
+        // Elements made during box building, such as a footnote body, were not in the
+        // document when it was split into paragraphs: use their CSS direction.
+        byte blockLayoutDirection = para != null ? para.getActualDirection() :
+                box.getStyle().getDirection() == IdentValue.RTL ? BidiSplitter.RTL : BidiSplitter.LTR;
         Hyphenator hyphenator = c.getSharedContext().getHyphenator();
 
         SpaceVariables space = new SpaceVariables(box.getContentWidth());
@@ -198,7 +203,8 @@ public class InlineBoxing {
                     lbContext.setMaster(inlineBox.getText());
                     lbContext.setFollowingGlueWidth(
                             getFollowingGlueWidth(c, inlineBox.getText(), inlineContent, nodeIndex + 1,
-                                    hyphenator, space.maxAvailableWidth));
+                                    hyphenator, space.maxAvailableWidth,
+                                    Math.max(space.maxAvailableWidth, space.remainingWidth)));
                 }
 
                 boolean inCharBreakingMode = false;
@@ -207,8 +213,8 @@ public class InlineBoxing {
                     lbContext.reset();
 
                     if (space.lineEndsInHangingSpace && style.getWhitespace() == IdentValue.PRE &&
-                        !lbContext.getStartSubstring().isEmpty() &&
-                        lbContext.getStartSubstring().charAt(0) != WhitespaceStripper.EOLC) {
+                        lbContext.getRemainingLength() > 0 &&
+                        lbContext.charAtStart() != WhitespaceStripper.EOLC) {
                         // Pre text does not wrap: it is placed up to its next line feed
                         // whatever width is left, so it starts the next line here. A line
                         // feed first ends the full line instead, as a <br> does.
@@ -243,7 +249,7 @@ public class InlineBoxing {
 
                     zeroWidthInlineBlock = false;
 
-                    if (lbContext.getStartSubstring().length() == 0) {
+                    if (lbContext.getRemainingLength() == 0) {
                         break;
                     }
 
@@ -470,6 +476,9 @@ public class InlineBoxing {
         LINE_FINISHED
     }
     
+    /** At most this many following boxes are scanned for {@link #getFollowingGlueWidth}. */
+    private static final int MAX_GLUE_BOXES = 256;
+
     /**
      * Returns the width of the content at the start of the inline boxes following {@code text}
      * (from {@code from} on) that has no line break opportunity between it and the end of
@@ -477,10 +486,14 @@ public class InlineBoxing {
      * parenthesis after a link. This includes the margin, border and padding of elements
      * that start (and end) within that content. Returns 0 if a line may break right
      * after {@code text}.
+     * <p>
+     * Only whether the text plus this content fits on a line matters, so the scan stops
+     * once the following text is clearly wider than {@code maxLineWidth}: scanning every
+     * following box made many adjacent inline elements without whitespace quadratic.
      */
     private static int getFollowingGlueWidth(
             LayoutContext c, String text, List<Styleable> inlineContent, int from,
-            Hyphenator hyphenator, int cbWidth) {
+            Hyphenator hyphenator, int cbWidth, int maxLineWidth) {
 
         if (text.isEmpty() || Character.isWhitespace(text.charAt(text.length() - 1))) {
             return 0;
@@ -500,6 +513,12 @@ public class InlineBoxing {
         List<InlineBox> boxes = new ArrayList<>();
         List<String> texts = new ArrayList<>();
         StringBuilder following = new StringBuilder();
+        // The width of the following text collected so far, and whether it already
+        // exceeds any line. A wider glue gives the same answer, so one more box (to
+        // give the line breaker some context after it) is enough. Boxes without width
+        // never get there, so their number is limited too.
+        long followingWidth = 0;
+        boolean wide = false;
 
         for (int i = from; i < inlineContent.size(); i++) {
             Styleable node = inlineContent.get(i);
@@ -526,8 +545,14 @@ public class InlineBoxing {
             texts.add(nextText);
             following.append(nextText);
 
-            if (nextText.chars().anyMatch(Character::isWhitespace)) {
+            if (wide || boxes.size() >= MAX_GLUE_BOXES || nextText.chars().anyMatch(Character::isWhitespace)) {
                 break;
+            }
+
+            if (!nextText.isEmpty()) {
+                followingWidth += Breaker.getTextWidthWithSpacing(
+                        c, style.getFSFont(c), nextText, TextSpacing.from(style, c), next.getTextDirection());
+                wide = followingWidth > 2L * Math.max(0, maxLineWidth);
             }
         }
 
@@ -553,7 +578,7 @@ public class InlineBoxing {
 
         int width = 0;
         int offset = 0;
-        List<Element> started = new ArrayList<>();
+        Set<Element> started = new HashSet<>();
         for (int i = 0; i < boxes.size() && offset <= glueEnd; i++) {
             InlineBox next = boxes.get(i);
             String nextText = texts.get(i);
@@ -696,6 +721,11 @@ public class InlineBoxing {
             // of this method in layoutContent).
             // The inline text object is not consumed.
             lbContext.resetEnd();
+            // The breaker clears needsNewLine when not even one character fits and
+            // that character ends the text; without a new line the same text would be
+            // tried on this line forever. The new line also counts toward
+            // possibleEndlessLoop, which forces the text out eventually.
+            lbContext.setNeedsNewLine(true);
             return StartInlineTextResult.RECONSUME_UNBREAKABLE_ON_NEW_LINE;
         }
     }
@@ -1530,7 +1560,7 @@ public class InlineBoxing {
             LineBox line, CalculatedStyle style, LineBreakContext lbContext,
             boolean zeroWidthInlineBlock) {
         if ((! line.isContainsContent() || zeroWidthInlineBlock) &&
-                lbContext.getStartSubstring().startsWith(WhitespaceStripper.SPACE)) {
+                lbContext.remainingStartsWith(WhitespaceStripper.SPACE)) {
             IdentValue whitespace = style.getWhitespace();
             // Under break-spaces, spaces are never removed: those that start a
             // wrapped line stay there.
@@ -1548,12 +1578,11 @@ public class InlineBoxing {
     }
 
     private static void trimLeadingSpace(LineBreakContext lbContext) {
-        String s = lbContext.getStartSubstring();
-        int i = 0;
-        while (i < s.length() && s.charAt(i) == ' ') {
-            i++;
+        String s = lbContext.getMaster();
+        int newStart = lbContext.getStart();
+        while (newStart < s.length() && s.charAt(newStart) == ' ') {
+            newStart++;
         }
-        int newStart = lbContext.getStart() + i;
         lbContext.setStart(newStart);
         lbContext.setEnd(Math.max(lbContext.getEnd(), newStart));
     }
