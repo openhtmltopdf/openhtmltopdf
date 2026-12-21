@@ -20,7 +20,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDResources;
+import org.apache.pdfbox.pdmodel.graphics.PDXObject;
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -339,6 +345,62 @@ public class ResourceLimitsPluginsTest {
         builder.useObjectDrawerFactory(factory);
         builder.toStream(new ByteArrayOutputStream());
         builder.run();
+    }
+
+    /**
+     * A barcode box less than a pixel high, a long flat box or a huge quiet zone made ZXing
+     * pad the matrix to an image of millions of pixels. Now the image stays within
+     * 16 million pixels, and a box less than a pixel high gets no barcode.
+     */
+    @Test(timeout = 30_000)
+    public void testBarcodePadding() throws IOException {
+        assertEquals("no barcode in an empty box", 0, largestBarcodeImage(
+            "<object type='zxing/qr' value='hi' style='display:block;width:400000px;height:0.5px'></object>"));
+        long flat = largestBarcodeImage(
+            "<object type='zxing/qr' value='hi' style='display:block;width:400000px;height:1px'></object>");
+        assertTrue(String.valueOf(flat), flat > 0 && flat <= 4_000 * 21);
+        long margin = largestBarcodeImage(
+            "<object type='zxing/qr' value='hi' style='display:block;width:10px;height:10px'>" +
+            "<encode-hint name='MARGIN' value='2100'/></object>");
+        assertTrue(String.valueOf(margin), margin > 0 && margin <= 16_000_000);
+    }
+
+    /** The pixel count of the largest image in the PDF of a document with this body. */
+    private static long largestBarcodeImage(String body) throws IOException {
+        StandardObjectDrawerFactory factory = new StandardObjectDrawerFactory();
+        factory.registerDrawer("zxing/qr", new ZXingObjectDrawer());
+        PdfRendererBuilder builder = new PdfRendererBuilder();
+        builder.withHtmlContent("<html><head><style>@page { size: 200px 200px; margin: 0 } body { margin: 0 }</style></head><body>" +
+            body + "</body></html>", null);
+        builder.useObjectDrawerFactory(factory);
+        ByteArrayOutputStream os = new ByteArrayOutputStream();
+        builder.toStream(os);
+        builder.run();
+
+        try (PDDocument doc = Loader.loadPDF(os.toByteArray())) {
+            long largest = 0;
+            for (PDPage page : doc.getPages()) {
+                largest = Math.max(largest, largestImage(page.getResources()));
+            }
+            return largest;
+        }
+    }
+
+    private static long largestImage(PDResources resources) throws IOException {
+        long largest = 0;
+        if (resources == null) {
+            return 0;
+        }
+        for (COSName name : resources.getXObjectNames()) {
+            PDXObject xobject = resources.getXObject(name);
+            if (xobject instanceof PDImageXObject) {
+                PDImageXObject image = (PDImageXObject) xobject;
+                largest = Math.max(largest, (long) image.getWidth() * image.getHeight());
+            } else if (xobject instanceof PDFormXObject) {
+                largest = Math.max(largest, largestImage(((PDFormXObject) xobject).getResources()));
+            }
+        }
+        return largest;
     }
 
     private static void assertLatexRenders(String latex) throws IOException {

@@ -28,6 +28,13 @@ import java.util.logging.Level;
 public class ZXingObjectDrawer implements FSObjectDrawer {
     // 2000x2000, 16 MB as an ARGB image; far more detail than any barcode needs.
     private static final long MAX_BARCODE_PIXELS = 4_000_000;
+    // A long, flat box is scaled down too; the barcode pads the short side anyway.
+    private static final int MAX_BARCODE_SIDE = 4_000;
+    // ZXing pads the requested size to what the barcode needs, so the matrix it
+    // returns can be larger than asked for; the image is never larger than this.
+    private static final long MAX_MATRIX_PIXELS = 16_000_000;
+    // Quiet zone in modules (2D) or pixels (1D); the default is 4 or 10.
+    private static final int MAX_MARGIN = 1_000;
 
     private static Object handleValueForHint(EncodeHintType type, String value) {
         switch (type) {
@@ -42,6 +49,17 @@ public class ZXingObjectDrawer implements FSObjectDrawer {
                 } catch (NumberFormatException nfe) {
                 }
                 XRLog.log(Level.WARNING, LogMessageId.LogMessageId2Param.GENERAL_UNABLE_TO_PARSE_VALUE_AS, value, Dimensions.class.getCanonicalName());
+                return null;
+            }
+            case MARGIN: {
+                try {
+                    int margin = Integer.parseInt(value.trim());
+                    if (margin >= 0) {
+                        return String.valueOf(Math.min(margin, MAX_MARGIN));
+                    }
+                } catch (NumberFormatException nfe) {
+                }
+                XRLog.log(Level.WARNING, LogMessageId.LogMessageId2Param.GENERAL_UNABLE_TO_PARSE_VALUE_AS, value, "margin");
                 return null;
             }
             default:
@@ -107,18 +125,27 @@ public class ZXingObjectDrawer implements FSObjectDrawer {
         int finalWidth = (int) (width / dotsPerPixel);
         int finalHeight = (int) (height / dotsPerPixel);
 
+        if (finalWidth <= 0 || finalHeight <= 0) {
+            return null;
+        }
+
         // The image is scaled to the box when drawn, so a huge box needs no huge image.
-        int encodeWidth = finalWidth;
-        int encodeHeight = finalHeight;
+        double scale = 1;
         long pixels = (long) finalWidth * finalHeight;
         if (pixels > MAX_BARCODE_PIXELS) {
-            double scale = Math.sqrt((double) MAX_BARCODE_PIXELS / pixels);
-            encodeWidth = Math.max(1, (int) (finalWidth * scale));
-            encodeHeight = Math.max(1, (int) (finalHeight * scale));
+            scale = Math.sqrt((double) MAX_BARCODE_PIXELS / pixels);
         }
+        scale = Math.min(scale, (double) MAX_BARCODE_SIDE / Math.max(finalWidth, finalHeight));
+        int encodeWidth = Math.max(1, (int) (finalWidth * scale));
+        int encodeHeight = Math.max(1, (int) (finalHeight * scale));
 
         try {
             BitMatrix bitMatrix = mfw.encode(value, barcodeFormat, encodeWidth, encodeHeight, encodeHints);
+            if ((long) bitMatrix.getWidth() * bitMatrix.getHeight() > MAX_MATRIX_PIXELS) {
+                XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE,
+                        "Barcode of " + bitMatrix.getWidth() + "x" + bitMatrix.getHeight() + " pixels is too large, not drawn");
+                return null;
+            }
 
             outputDevice.drawWithGraphics((float) x, (float) y, (float) width, (float) height, graphics2D -> {
                 graphics2D.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
