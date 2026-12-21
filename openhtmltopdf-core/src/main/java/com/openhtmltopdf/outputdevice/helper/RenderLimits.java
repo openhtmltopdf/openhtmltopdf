@@ -17,7 +17,7 @@ public final class RenderLimits {
     /** The default limits. */
     public static final RenderLimits DEFAULT = new RenderLimits(
             100_000, 128L * 1024 * 1024, 1L << 27, 1024, 10_000, 250_000, 32L * 1024 * 1024, 512,
-            1L << 28, 60_000, 100);
+            1L << 28, 60_000, 256);
 
     private final int maxPageCount;
     private final long maxResourceSize;
@@ -210,11 +210,12 @@ public final class RenderLimits {
     }
 
     /**
-     * How deep elements of a document given as a DOM, with
-     * <code>withW3cDocument</code>, may be nested, 100 by default, the limit the JDK's XML
-     * parser applies to the documents it parses. A deeper document is refused with a
-     * {@link com.openhtmltopdf.util.LimitExceededException}, as layout recurses with the
-     * nesting and would overflow the stack.
+     * How deep the elements of a document may be nested, 256 by default. A deeper
+     * document is refused with a {@link com.openhtmltopdf.util.LimitExceededException}, as
+     * style and layout recurse with the nesting and would overflow the stack: on a thread
+     * with the default stack size that happened from about 1,400 levels of lists, 1,500 of
+     * tables and 3,000 of divs. Applies to parsed documents too, as older JDKs' XML parsers
+     * have no depth limit (newer ones stop at 100).
      */
     public int getMaxDocumentDepth() {
         return maxDocumentDepth;

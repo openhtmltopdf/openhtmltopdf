@@ -273,67 +273,11 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	 * @param doc the DOM of the HTML document
 	 * @param baseUri the base URI, it will be used to resolve future resources (images, etc.
 	 * @return this for method chaining
-	 * @throws com.openhtmltopdf.util.LimitExceededException if the document is nested deeper
 	 */
 	public final TFinalClass withW3cDocument(org.w3c.dom.Document doc, String baseUri) {
-		checkDocumentDepth(doc, state._renderLimits.getMaxDocumentDepth());
 		state._document = doc;
 		state._baseUri = baseUri;
 		return (TFinalClass) this;
-	}
-
-	/**
-	 * Refuses a DOM nested deeper than the limit. The XML parser applies the same limit to
-	 * the documents it parses; a DOM built elsewhere would otherwise overflow the stack in
-	 * layout, which recurses with the nesting. Walked without recursion for the same reason.
-	 */
-	private static void checkDocumentDepth(org.w3c.dom.Document doc, int maxDepth) {
-		if (doc == null) {
-			return;
-		}
-		org.w3c.dom.Node node = doc.getDocumentElement();
-		int depth = 1;
-		while (node != null) {
-			if (depth > maxDepth) {
-				throw new com.openhtmltopdf.util.LimitExceededException(
-					"The document is nested more than " + maxDepth + " elements deep");
-			}
-			org.w3c.dom.Node child = firstElementChild(node);
-			if (child != null) {
-				node = child;
-				depth++;
-				continue;
-			}
-			// Up until there is a next element.
-			while (node != null) {
-				org.w3c.dom.Node next = nextElementSibling(node);
-				if (next != null) {
-					node = next;
-					break;
-				}
-				node = node.getParentNode();
-				depth--;
-				if (depth < 1) {
-					node = null;
-				}
-			}
-		}
-	}
-
-	private static org.w3c.dom.Node firstElementChild(org.w3c.dom.Node node) {
-		org.w3c.dom.Node child = node.getFirstChild();
-		while (child != null && child.getNodeType() != org.w3c.dom.Node.ELEMENT_NODE) {
-			child = child.getNextSibling();
-		}
-		return child;
-	}
-
-	private static org.w3c.dom.Node nextElementSibling(org.w3c.dom.Node node) {
-		org.w3c.dom.Node next = node.getNextSibling();
-		while (next != null && next.getNodeType() != org.w3c.dom.Node.ELEMENT_NODE) {
-			next = next.getNextSibling();
-		}
-		return next;
 	}
 
 	/**
@@ -497,10 +441,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	 * @return this for method chaining
 	 */
 	public final TFinalClass useRenderLimits(RenderLimits limits) {
-		java.util.Objects.requireNonNull(limits, "limits");
-		// The document may have been given before the limits.
-		checkDocumentDepth(state._document, limits.getMaxDocumentDepth());
-		state._renderLimits = limits;
+		state._renderLimits = java.util.Objects.requireNonNull(limits, "limits");
 		return (TFinalClass) this;
 	}
 

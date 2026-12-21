@@ -1096,7 +1096,14 @@ public abstract class NaiveUserAgent implements UserAgentCallback, DocumentListe
         String data = url.substring(idxSeparator + 1);
         byte[] res;
         if (url.indexOf("base64,") == idxSeparator - 6 /* 6 = "base64,".length */) {
-          res = fromBase64Encoded(data);
+          try {
+            res = fromBase64Encoded(data);
+          } catch (IllegalArgumentException e) {
+            // Malformed, such as with a #fragment: a missing resource, not a failed render.
+            XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.EXCEPTION_MALFORMED_URL,
+                url.length() > 100 ? url.substring(0, 100) + "..." : url, e);
+            return null;
+          }
         } else {
           res = fromPercentEncoded(data);
         }

@@ -348,16 +348,19 @@ public class ResourceLimitsLoadingTest {
 
         java2d(html, (uri, type) -> true);
 
-        // Allowed, as a refused only font crashes the Java2D text renderer.
         List<ExternalResourceType> types = Collections.synchronizedList(new ArrayList<>());
-        java2d(html, (uri, type) -> types.add(type));
+        java2d(html, (uri, type) -> {
+            types.add(type);
+            return type != ExternalResourceType.FONT;
+        });
 
         assertTrue("the font check was asked", types.contains(ExternalResourceType.FONT));
     }
 
     /**
      * withW3cDocument skipped the depth limit of the XML parser: 1000 nested tables
-     * overflowed the stack. Such a document is refused with a LimitExceededException.
+     * overflowed the stack. Such a document is refused with a LimitExceededException,
+     * while one 200 elements deep still renders.
      */
     @Test(timeout = 20_000)
     public void testDeepW3cDocument() throws Exception {
@@ -368,22 +371,103 @@ public class ResourceLimitsLoadingTest {
             builder.run();
             fail("expected the depth limit to refuse the document");
         } catch (LimitExceededException expected) {
-            // 3000 elements deep.
+            // 3002 elements deep.
         }
 
-        Document normal = nestedTables(20);
+        try {
+            Java2DRendererBuilder builder = new Java2DRendererBuilder();
+            builder.withW3cDocument(nestedTables(1000), null);
+            builder.toPageProcessor(new BufferedImagePageProcessor(BufferedImage.TYPE_INT_RGB, 1.0)).runFirstPage();
+            fail("expected the depth limit to refuse the document in Java2D");
+        } catch (LimitExceededException expected) {
+            // As above.
+        }
+
+        // 200 elements deep.
+        Document deep = nestedTables(66);
         PdfRendererBuilder builder = new PdfRendererBuilder();
-        builder.withW3cDocument(normal, null);
+        builder.withW3cDocument(deep, null);
         builder.toStream(new ByteArrayOutputStream());
         builder.run();
 
         try {
-            new PdfRendererBuilder().withW3cDocument(normal, null)
-                .useRenderLimits(RenderLimits.DEFAULT.withMaxDocumentDepth(10));
+            PdfRendererBuilder lower = new PdfRendererBuilder();
+            lower.withW3cDocument(deep, null);
+            lower.useRenderLimits(RenderLimits.DEFAULT.withMaxDocumentDepth(100));
+            lower.toStream(new ByteArrayOutputStream());
+            lower.run();
             fail("expected the lower limit to refuse the document");
         } catch (LimitExceededException expected) {
-            // 62 elements deep.
+            // 200 is past 100.
         }
+    }
+
+    /**
+     * Older JDKs' XML parsers have no depth limit, so a parsed document overflowed the
+     * stack like a DOM. Parsed documents are held to the same limit.
+     */
+    @Test(timeout = 20_000)
+    public void testDeepParsedDocument() throws IOException {
+        StringBuilder html = new StringBuilder("<html><body>");
+        for (int i = 0; i < 1000; i++) {
+            html.append("<table><tr><td>");
+        }
+        html.append('x');
+        for (int i = 0; i < 1000; i++) {
+            html.append("</td></tr></table>");
+        }
+        html.append("</body></html>");
+
+        // As an old JDK: no parser limit.
+        String old = System.getProperty("jdk.xml.maxElementDepth");
+        System.setProperty("jdk.xml.maxElementDepth", "0");
+        try {
+            pdf(html.toString(), null);
+            fail("expected the depth limit to refuse the document");
+        } catch (LimitExceededException expected) {
+            // 3002 elements deep.
+        } finally {
+            if (old == null) {
+                System.clearProperty("jdk.xml.maxElementDepth");
+            } else {
+                System.setProperty("jdk.xml.maxElementDepth", old);
+            }
+        }
+    }
+
+    /**
+     * A malformed base64 data: URI threw an IllegalArgumentException out of the render.
+     * It now fails like a missing resource.
+     */
+    @Test(timeout = 20_000)
+    public void testMalformedDataUri() throws IOException {
+        String html = "<html><head>" + PAGE +
+            "<link rel='stylesheet' href='data:text/css;base64,@@@'/></head><body>" +
+            "<img src='" + PNG + "#fragment'/>" +
+            "<div style='width: 50px; height: 50px; background-image: url(\"data:image/png;base64,A\")'></div>" +
+            "</body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html, null))) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
+
+        Java2DRendererBuilder builder = new Java2DRendererBuilder();
+        builder.withHtmlContent(html, null);
+        builder.toPageProcessor(new BufferedImagePageProcessor(BufferedImage.TYPE_INT_RGB, 1.0)).runFirstPage();
+    }
+
+    /**
+     * In Java2D, text whose only font family is an @font-face font that failed to load,
+     * or was refused, threw an IndexOutOfBoundsException. It falls back to a default font.
+     */
+    @Test(timeout = 20_000)
+    public void testFailedFontFaceInJava2D() throws IOException {
+        String font = ResourceLimitsLoadingTest.class.getResource("/visualtest/html/fonts/Karla-Bold.ttf").toString();
+        String html = "<html><head><style>@page { size: 100px 100px; margin: 0 }" +
+            " @font-face { font-family: refused; src: url('" + font + "#refused') } body { font-family: refused; font-size: 40px }" +
+            "</style></head><body>x</body></html>";
+
+        java2d(html, (uri, type) -> type != ExternalResourceType.FONT);
     }
 
     /**

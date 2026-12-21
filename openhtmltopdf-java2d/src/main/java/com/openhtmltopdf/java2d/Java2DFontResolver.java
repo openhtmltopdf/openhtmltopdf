@@ -404,6 +404,13 @@ public class Java2DFontResolver implements FontResolver {
             fonts.add(fnt);
         }
 
+        if (fonts.isEmpty()) {
+            // Nothing matched, such as an @font-face font that failed to load or was refused,
+            // without environment fonts. The text renderer needs a font, so use the JDK's
+            // logical serif font, which is always there.
+            fonts.add(createFont(ctx, new Font("Serif", Font.PLAIN, 1), size, weight, style, variant));
+        }
+
         return new Java2DFont(fonts, size);
     }
 

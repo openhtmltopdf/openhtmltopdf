@@ -46,6 +46,7 @@ import com.openhtmltopdf.render.displaylist.DisplayListPainter;
 import com.openhtmltopdf.render.displaylist.DisplayListContainer.DisplayListPageContainer;
 import com.openhtmltopdf.render.simplepainter.SimplePainter;
 import com.openhtmltopdf.resource.XMLResource;
+import com.openhtmltopdf.util.DocumentDepth;
 import com.openhtmltopdf.simple.extend.XhtmlNamespaceHandler;
 import com.openhtmltopdf.swing.NaiveUserAgent;
 import com.openhtmltopdf.util.ThreadCtx;
@@ -244,6 +245,8 @@ public class Java2DRenderer implements Closeable {
          */
         for (FSDOMMutator domMutator : _domMutators)
             domMutator.mutateDocument(doc);
+
+        DocumentDepth.check(doc, _sharedContext.getRenderLimits().getMaxDocumentDepth());
 
         //TODOgetFontResolver().flushFontFaceFonts();
 
