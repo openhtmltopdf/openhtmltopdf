@@ -123,7 +123,11 @@ public class BlockBoxing {
                     c.setBlockBoxingState(BlockBoxingState.ALLOW);
                 }
 
-                boolean needPageClear = child.isNeedPageClear();
+                // A page clear lays the child out again with everything inside it. Inside
+                // too many such retries of enclosing boxes, the request is dropped: retries
+                // nested at every level would multiply with the nesting depth.
+                boolean needPageClear = child.isNeedPageClear() &&
+                        c.getPageClearRetryDepth() < LayoutContext.MAX_NESTED_LAYOUT_RETRIES;
 
                 if (needPageClear || c.getBlockBoxingState() == BlockBoxingState.ALLOW) {
                     boolean pageBreak = child.crossesPageBreak(c);
@@ -132,6 +136,10 @@ public class BlockBoxing {
                     boolean keepWithInline = child.isNeedsKeepWithInline(c);
 
                     if (tryToAvoidPageBreak || needPageClear || keepWithInline) {
+                        if (needPageClear) {
+                            c.setPageClearRetryDepth(c.getPageClearRetryDepth() + 1);
+                        }
+
                         c.restoreStateForRelayout(savedChildLayoutState);
                         child.resetForRelayout(c);
 
@@ -162,6 +170,10 @@ public class BlockBoxing {
                             layoutBlockChild(
                                     c, block, child, isMovedToNextPageWhenTooTall(block, child),
                                     childOffset, pageCount, savedChildLayoutState);
+                        }
+
+                        if (needPageClear) {
+                            c.setPageClearRetryDepth(c.getPageClearRetryDepth() - 1);
                         }
 
                         if (pageBreakAfterRetry) {
@@ -463,7 +475,10 @@ public class BlockBoxing {
             LayoutContext c, BlockBox parent, BlockBox child,
             boolean needPageClear, int childOffset, int trimmedPageCount, LayoutState layoutState) {
         layoutBlockChild0(c, parent, child, needPageClear, childOffset, trimmedPageCount);
-        BreakAtLineContext bContext = child.calcBreakAtLineContext(c);
+        // Inside the relayout for an enclosing block's line, nested blocks do not move
+        // their own line again: their relayouts would multiply with the nesting depth.
+        BreakAtLineContext bContext =
+                c.getBreakAtLineContext() == null ? child.calcBreakAtLineContext(c) : null;
         if (bContext != null) {
             c.setBreakAtLineContext(bContext);
             c.restoreStateForRelayout(layoutState);
