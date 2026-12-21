@@ -95,11 +95,18 @@ public class Matcher {
         docMapper = createDocumentMapper(stylesheets, medium);
     }
 
+    /** @return how many results of matching parts of selectors are kept, for tests. */
+    int memoSize() {
+        return _memo.size();
+    }
+
     public CascadedStyle getCascadedStyle(Object e, boolean restyle) {
             Mapper em;
             if (!restyle) {
                 em = getMapper(e);
             } else {
+                // The document may have changed since the results were kept.
+                _memo.clear();
                 em = matchElement(e);
             }
             return em.getCascadedStyle(e);

@@ -67,6 +67,16 @@ final class MatchMemo {
         return memo;
     }
 
+    /** Forgets all results, as after the document changed. */
+    void clear() {
+        results.clear();
+    }
+
+    /** @return how many results are kept. */
+    int size() {
+        return results.size();
+    }
+
     void end() {
         if (--depth == 0) {
             CURRENT.remove();

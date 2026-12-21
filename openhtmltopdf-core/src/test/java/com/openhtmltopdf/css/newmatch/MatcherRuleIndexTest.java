@@ -455,6 +455,10 @@ public class MatcherRuleIndexTest {
             {":is(:is(div ~ p) ~ .a)", "div ~ p ~ .a"},
             {":is(:is(:is(div .a) p) .b)", "div .a p .b"},
             {":nth-child(n of :nth-child(n of .a))", ".a"},
+            {":is(div ~ .a)", "div ~ .a"},
+            {":is(div .a)", "div .a"},
+            {"p:is(div ~ p) ~ .a", "div ~ p ~ .a"},
+            {".a:is(div .a) ~ span", "div .a ~ span"},
         };
         DocumentBuilder builder;
         try {
