@@ -96,6 +96,7 @@ public class Java2DRenderer implements Closeable {
 		Java2DUserAgent uac = new Java2DUserAgent();
 
 		if (this._svgImpl != null) {
+			this._svgImpl.withUserAgent(uac);
 			// So that SVGs used as CSS images, such as a background-image, can be drawn too.
 			uac.setSVGDrawer(this._svgImpl);
 			uac.setDotsPerPixel(DEFAULT_DOTS_PER_PIXEL);

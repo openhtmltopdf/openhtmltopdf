@@ -267,8 +267,20 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 		// Note: We have to initialize user agent here and not in ::createUserAgent() as method
 		// is called before our constructor is called in the super constructor.
 		this.userAgent = new OpenHtmlUserAgent(this.fontResolver, this.allowScripts, this.allowExternalResources, this.allowedProtocols);
-		super.transcode(svg, uri, out);
 
+		if (SvgLimits.hasTooManyUseCopies(svg.getDocumentElement())) {
+			return;
+		}
+
+		// Batik loads external resources itself; route them through our user agent.
+		BatikResourceLoader previous = BatikResourceLoader.enter(new BatikResourceLoader(this.userAgent, this.userAgentCallback));
+		try {
+			super.transcode(svg, uri, out);
+		} finally {
+			BatikResourceLoader.exit(previous);
+		}
+
+		SvgLimits.limitDashes(this.root);
 		paintGraphicsNode();
 	}
 

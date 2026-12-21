@@ -4,6 +4,8 @@ import com.openhtmltopdf.extend.FSObjectDrawer;
 import com.openhtmltopdf.extend.OutputDevice;
 import com.openhtmltopdf.extend.OutputDeviceGraphicsDrawer;
 import com.openhtmltopdf.render.RenderingContext;
+import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.XRLog;
 import org.jfree.chart.ChartFactory;
 import org.jfree.chart.ChartRenderingInfo;
 import org.jfree.chart.JFreeChart;
@@ -19,10 +21,13 @@ import java.awt.*;
 import java.awt.geom.Rectangle2D;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.logging.Level;
 
 import static com.openhtmltopdf.objects.jfreechart.JFreeChartBarDiagramObjectDrawer.buildShapeLinkMap;
 
 public class JFreeChartPieDiagramObjectDrawer implements FSObjectDrawer {
+	// Drawing time grows faster than the item count; thousands are already unreadable.
+	private static final int MAX_DATA_ITEMS = 2_000;
 
 	@Override
 	public Map<Shape, String> drawObject(Element e, final double x, final double y, final double width,
@@ -30,6 +35,7 @@ public class JFreeChartPieDiagramObjectDrawer implements FSObjectDrawer {
 		DefaultPieDataset dataset = new DefaultPieDataset();
 		NodeList childNodes = e.getChildNodes();
 		final Map<String, String> urls = new HashMap<>();
+		int items = 0;
 		for (int i = 0; i < childNodes.getLength(); i++) {
 			Node item = childNodes.item(i);
 			if (!(item instanceof Element))
@@ -38,6 +44,11 @@ public class JFreeChartPieDiagramObjectDrawer implements FSObjectDrawer {
 			String tagName = ((Element) item).getTagName();
 			if (!tagName.equals("data") && !tagName.equals("td"))
 				continue;
+			if (++items > MAX_DATA_ITEMS) {
+				XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.GENERAL_MESSAGE,
+						"Chart has more than " + MAX_DATA_ITEMS + " data items, the rest are ignored.");
+				break;
+			}
 			String name = childElement.getAttribute("name");
 			double value = Double.parseDouble(childElement.getAttribute("value"));
 			String url = childElement.getAttribute("url");

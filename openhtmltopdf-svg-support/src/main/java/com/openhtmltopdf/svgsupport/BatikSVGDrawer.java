@@ -60,6 +60,9 @@ public class BatikSVGDrawer implements SVGDrawer {
      * Creates a <code>SVGDrawer</code> that can allow arbitary scripts to run and allow the loading of
      * external resources with the specified protocols.
      *
+     * External resources are read through the renderer's user agent, so its access control,
+     * stream factories, timeouts and resource size limit apply to them as well.
+     *
      * @param scriptMode
      * @param allowedProtocols
      */
