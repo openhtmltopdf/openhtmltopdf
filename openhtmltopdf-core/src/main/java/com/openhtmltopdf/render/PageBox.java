@@ -362,8 +362,10 @@ public class PageBox {
      * For RTL the rects would be rect(-130, 0, 130, 80) and rect(-260, 0, 130, 80).
      */
     public Rectangle getDocumentCoordinatesContentBoundsForInsertedPage(CssContext c, int shadowPageNumber) {
+        // long: a wide page times many shadow pages overflowed int.
+        long x = (long) getContentWidth(c) * (shadowPageNumber + 1L) * (getCutOffPageDirection() == IdentValue.LTR ? 1 : -1);
         return new Rectangle(
-                getContentWidth(c) * (shadowPageNumber + 1) * (getCutOffPageDirection() == IdentValue.LTR ? 1 : -1),
+                (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, x)),
                 getPaintingTop(),
                 getContentWidth(c),
                 getContentHeight(c));

@@ -45,6 +45,7 @@ public class AnonymousBlockBox extends BlockBox {
 
     @Override
     public void layout(LayoutContext c) {
+        countLayout(c);
         layoutInlineChildren(c, 0, calcInitialBreakAtLine(c), true);
     }
 

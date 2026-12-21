@@ -23,6 +23,7 @@ import java.awt.Rectangle;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.Map;
+import java.util.logging.Level;
 
 import org.w3c.dom.Element;
 
@@ -52,6 +53,9 @@ import com.openhtmltopdf.render.FSFontMetrics;
 import com.openhtmltopdf.render.InlineBox;
 import com.openhtmltopdf.render.MarkerData;
 import com.openhtmltopdf.render.PageBox;
+import com.openhtmltopdf.util.LimitExceededException;
+import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.XRLog;
 
 /**
  * This class tracks state which changes over the course of a layout run.
@@ -102,15 +106,24 @@ public class LayoutContext implements CssContext {
     public static final int MAX_NESTED_LAYOUT_RETRIES = 2;
 
     /**
-     * How many layout retries (page clears, cell relayouts, measurements of a repeated
-     * table header or footer) one layout run may do in total. The nesting limit above
-     * still leaves the count polynomial in the depth; past this budget retries are
-     * skipped as beyond that limit. Ordinary documents use about one per page, or
-     * up to ten per footnote.
+     * Retries may lay out boxes again up to this many times as many boxes as were laid
+     * out the first time, so a large document has room in proportion to its size.
      */
-    public static final int MAX_LAYOUT_RETRIES = 100_000;
+    private static final int RELAYOUTS_PER_BOX = 10;
 
-    private int _layoutRetries = 0;
+    /**
+     * Boxes laid out for the first time, and laid out again, in this run. Each kind of
+     * retry limits how deep it nests in itself, which still leaves its count polynomial
+     * in the depth, and retries of different kinds nested in each other multiply. So
+     * the work of all retries together is bounded, by counting the boxes they lay out
+     * again against
+     * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxLayoutRetries()}.
+     */
+    private int _boxLayoutDepth = 0;
+
+    private long _firstLayouts = 0;
+    private long _relayouts = 0;
+    private boolean _warnedRelayoutBudget = false;
 
     private Layer _rootDocumentLayer;
     private PageBox _page;
@@ -676,16 +689,64 @@ public class LayoutContext implements CssContext {
     }
 
     /**
-     * Uses up one layout retry of this run, if any is left.
+     * Called as the layout of a block box starts, paired with {@link #exitBoxLayout()}.
+     * Layout recurses with the nesting of the boxes, and missing table parts get boxes of
+     * their own: a table cell without a table and row nests four boxes for its one
+     * element. So boxes are held to a limit as well, before the stack overflows: a third
+     * more than {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxDocumentDepth()},
+     * as a table without a row group element (common in XHTML) has four boxes for its
+     * three elements. Past it, a {@link LimitExceededException} is thrown.
+     */
+    public void enterBoxLayout() {
+        int maxElements = _sharedContext.getRenderLimits().getMaxDocumentDepth();
+        long max = maxElements + maxElements / 3L;
+        if (_boxLayoutDepth >= max) {
+            throw new LimitExceededException(
+                    "The boxes of the document are nested more than " + max +
+                    " deep, the limit for RenderLimits.getMaxDocumentDepth() of " + maxElements);
+        }
+        _boxLayoutDepth++;
+    }
+
+    public void exitBoxLayout() {
+        _boxLayoutDepth--;
+    }
+
+    /**
+     * Counts a box layout, for {@link #takeLayoutRetry()}.
      *
-     * @return false when the budget of {@link #MAX_LAYOUT_RETRIES} is used up and the
-     * retry must be skipped.
+     * @param again whether the box was laid out before in this run.
+     */
+    public void countLayout(boolean again) {
+        if (again) {
+            _relayouts++;
+        } else {
+            _firstLayouts++;
+        }
+    }
+
+    /**
+     * Whether a box may be laid out again, rather than keep its first layout. Every
+     * place that retries a layout asks here first. Retries are allowed until they have
+     * laid out boxes again
+     * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxLayoutRetries()}
+     * times, or ten times as many as were laid out the first time if that is more.
+     *
+     * @return false when the budget is used up and the retry must be skipped. The first
+     * time, a warning is logged.
      */
     public boolean takeLayoutRetry() {
-        if (_layoutRetries >= MAX_LAYOUT_RETRIES) {
+        long max = Math.max(
+                _sharedContext.getRenderLimits().getMaxLayoutRetries(),
+                RELAYOUTS_PER_BOX * _firstLayouts);
+        if (_relayouts >= max) {
+            if (!_warnedRelayoutBudget) {
+                _warnedRelayoutBudget = true;
+                XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.LAYOUT_RETRY_BUDGET_EXHAUSTED,
+                        _sharedContext.getRenderLimits().getMaxLayoutRetries());
+            }
             return false;
         }
-        _layoutRetries++;
         return true;
     }
 

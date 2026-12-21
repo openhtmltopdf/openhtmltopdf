@@ -476,21 +476,25 @@ public class Layer {
                     if (!isFixed &&
                         !_inAvoidRetry &&
                         child.getMaster().getStyle().isAvoidPageBreakInside() &&
-                        child.getMaster().crossesPageBreak(c)) {
+                        child.getMaster().crossesPageBreak(c) &&
+                        c.takeLayoutRetry()) {
                         
                         BlockBox master = child.getMaster();
                         
                         _retryingChild = true;
-                        master.reset(c);
-                        master.setNeedPageClear(true);
-                        
-                        layoutAbsoluteChild(c, child);
-                        
-                        if (master.crossesPageBreak(c)) {
+                        try {
                             master.reset(c);
+                            master.setNeedPageClear(true);
+
                             layoutAbsoluteChild(c, child);
+
+                            if (master.crossesPageBreak(c) && c.takeLayoutRetry()) {
+                                master.reset(c);
+                                layoutAbsoluteChild(c, child);
+                            }
+                        } finally {
+                            _retryingChild = false;
                         }
-                        _retryingChild = false;
                     }
                     
                     child.setRequiresLayout(false);

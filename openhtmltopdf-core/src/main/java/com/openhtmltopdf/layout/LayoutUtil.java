@@ -98,7 +98,8 @@ public class LayoutUtil {
                 c.setLayingOutOnce(false);
             }
 
-            if (c.getSkippedRelayouts() != skipped && !isPending(block, avail, pendingFloats)) {
+            if (c.getSkippedRelayouts() != skipped && !isPending(block, avail, pendingFloats) &&
+                c.takeLayoutRetry()) {
                 block.reset(c);
                 c.restoreStateForRelayout(state);
                 c.setBlockBoxingState(boxingState);
@@ -178,9 +179,10 @@ public class LayoutUtil {
             block.calcCanvasLocation();
             resetAndFloatBlock(c, currentLine, block);
         } else if (block.getStyle().isAvoidPageBreakInside() && block.crossesPageBreak(c)) {
-            if (c.isLayingOutOnce()) {
+            if (c.isLayingOutOnce() || !c.takeLayoutRetry()) {
                 // Nested in a float or inline-block laid out again: no retries, as these
-                // would multiply with each level of nesting.
+                // would multiply with each level of nesting. Likewise once the run's
+                // retry budget is used up.
                 c.countSkippedRelayout();
                 return;
             }
@@ -188,20 +190,20 @@ public class LayoutUtil {
             int clearDelta = block.forcePageBreakBefore(c, block.getStyle().getIdent(CSSName.BREAK_BEFORE), false);
 
             block.calcCanvasLocation();
-            resetAndFloatBlock(c, currentLine, block);
+            layoutAndFloatBlockAgain(c, currentLine, block);
 
             if (block.crossesPageBreak(c)) {
                 block.setY(block.getY() - clearDelta);
                 block.calcCanvasLocation();
-                resetAndFloatBlock(c, currentLine, block);
+                layoutAndFloatBlockAgain(c, currentLine, block);
             }
         } else if (movedVertically) {
-            if (c.isLayingOutOnce()) {
+            if (c.isLayingOutOnce() || !c.takeLayoutRetry()) {
                 // Already moved, with its content, by floatBox.
                 c.countSkippedRelayout();
                 return;
             }
-            resetAndFloatBlock(c, currentLine, block);
+            layoutAndFloatBlockAgain(c, currentLine, block);
         }
     }
 
@@ -211,7 +213,7 @@ public class LayoutUtil {
      * work grow exponentially with the nesting depth.
      */
     private static void resetAndFloatBlock(final LayoutContext c, LineBox currentLine, BlockBox block) {
-        if (c.isLayingOutOnce()) {
+        if (c.isLayingOutOnce() || !c.takeLayoutRetry()) {
             // Keep the layout, only follow the move.
             c.countSkippedRelayout();
             block.getFloatedBoxData().getManager().removeFloat(block);
@@ -220,6 +222,13 @@ public class LayoutUtil {
             return;
         }
 
+        layoutAndFloatBlockAgain(c, currentLine, block);
+    }
+
+    /**
+     * {@link #resetAndFloatBlock} once the caller has decided to lay the float out again.
+     */
+    private static void layoutAndFloatBlockAgain(final LayoutContext c, LineBox currentLine, BlockBox block) {
         block.reset(c);
         block.setContainingLayer(currentLine.getContainingLayer());
         c.setLayingOutOnce(true);

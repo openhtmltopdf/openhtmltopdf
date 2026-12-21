@@ -17,7 +17,7 @@ public final class RenderLimits {
     /** The default limits. */
     public static final RenderLimits DEFAULT = new RenderLimits(
             100_000, 128L * 1024 * 1024, 1L << 27, 1024, 10_000, 250_000, 32L * 1024 * 1024, 512,
-            1L << 28, 60_000, 256);
+            1L << 28, 60_000, 256, 100_000);
 
     private final int maxPageCount;
     private final long maxResourceSize;
@@ -30,11 +30,12 @@ public final class RenderLimits {
     private final long maxImagePixels;
     private final long maxResourceTime;
     private final int maxDocumentDepth;
+    private final int maxLayoutRetries;
 
     private RenderLimits(int maxPageCount, long maxResourceSize, long maxPageImagePixels,
             int maxLayerNameLength, int maxLeaderLength, long maxBackgroundTiles,
             long maxOpacityGroupPixels, int maxTriangulatedPoints,
-            long maxImagePixels, long maxResourceTime, int maxDocumentDepth) {
+            long maxImagePixels, long maxResourceTime, int maxDocumentDepth, int maxLayoutRetries) {
         this.maxPageCount = positive(maxPageCount, "maxPageCount");
         this.maxResourceSize = positive(maxResourceSize, "maxResourceSize");
         this.maxPageImagePixels = positive(maxPageImagePixels, "maxPageImagePixels");
@@ -46,6 +47,7 @@ public final class RenderLimits {
         this.maxImagePixels = positive(maxImagePixels, "maxImagePixels");
         this.maxResourceTime = positive(maxResourceTime, "maxResourceTime");
         this.maxDocumentDepth = positive(maxDocumentDepth, "maxDocumentDepth");
+        this.maxLayoutRetries = positive(maxLayoutRetries, "maxLayoutRetries");
     }
 
     private static int positive(int value, String name) {
@@ -75,7 +77,7 @@ public final class RenderLimits {
     public RenderLimits withMaxPageCount(int maxPageCount) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -90,7 +92,7 @@ public final class RenderLimits {
     public RenderLimits withMaxResourceSize(long maxResourceSize) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -105,7 +107,7 @@ public final class RenderLimits {
     public RenderLimits withMaxPageImagePixels(long maxPageImagePixels) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -119,7 +121,7 @@ public final class RenderLimits {
     public RenderLimits withMaxLayerNameLength(int maxLayerNameLength) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -132,7 +134,7 @@ public final class RenderLimits {
     public RenderLimits withMaxLeaderLength(int maxLeaderLength) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -146,7 +148,7 @@ public final class RenderLimits {
     public RenderLimits withMaxBackgroundTiles(long maxBackgroundTiles) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -160,7 +162,7 @@ public final class RenderLimits {
     public RenderLimits withMaxOpacityGroupPixels(long maxOpacityGroupPixels) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -174,7 +176,7 @@ public final class RenderLimits {
     public RenderLimits withMaxTriangulatedPoints(int maxTriangulatedPoints) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -191,7 +193,7 @@ public final class RenderLimits {
     public RenderLimits withMaxImagePixels(long maxImagePixels) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -206,7 +208,7 @@ public final class RenderLimits {
     public RenderLimits withMaxResourceTime(long maxResourceTime) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 
     /**
@@ -216,6 +218,11 @@ public final class RenderLimits {
      * with the default stack size that happened from about 1,400 levels of lists, 1,500 of
      * tables and 3,000 of divs. Applies to parsed documents too, as older JDKs' XML parsers
      * have no depth limit (newer ones stop at 100).
+     * <br><br>
+     * The boxes laid out for the elements may nest a third deeper, past which layout throws
+     * the same exception: missing table parts get boxes of their own, so a table cell
+     * without a table and row nests four boxes for its one element. On a thread with a
+     * stack smaller than the usual 1 MB, such as 512 KB, lower this limit (to about 150).
      */
     public int getMaxDocumentDepth() {
         return maxDocumentDepth;
@@ -224,6 +231,26 @@ public final class RenderLimits {
     public RenderLimits withMaxDocumentDepth(int maxDocumentDepth) {
         return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
                 maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
-                maxImagePixels, maxResourceTime, maxDocumentDepth);
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
+    }
+
+    /**
+     * How many box layouts the layout retries of one run may add, 100,000 by default, or
+     * ten for each box of the document if that is more. A retry lays a box out again,
+     * with everything inside it: to move it to a new page (page clears,
+     * page-break-inside: avoid, widows and orphans), to place a float or inline-block
+     * that did not fit, to align a table cell or to measure a repeated table header or
+     * footer. Retries nested inside each other multiply, so past this budget boxes keep
+     * their first layout, which may then break across a page where the document asks to
+     * avoid it, and a warning is logged.
+     */
+    public int getMaxLayoutRetries() {
+        return maxLayoutRetries;
+    }
+
+    public RenderLimits withMaxLayoutRetries(int maxLayoutRetries) {
+        return new RenderLimits(maxPageCount, maxResourceSize, maxPageImagePixels, maxLayerNameLength,
+                maxLeaderLength, maxBackgroundTiles, maxOpacityGroupPixels, maxTriangulatedPoints,
+                maxImagePixels, maxResourceTime, maxDocumentDepth, maxLayoutRetries);
     }
 }
