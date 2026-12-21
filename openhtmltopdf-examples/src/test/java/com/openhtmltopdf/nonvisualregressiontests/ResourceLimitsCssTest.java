@@ -14,6 +14,7 @@ import org.junit.runner.RunWith;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
+import com.openhtmltopdf.outputdevice.helper.RenderLimits;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import com.openhtmltopdf.testlistener.PrintingRunner;
 
@@ -105,6 +106,8 @@ public class ResourceLimitsCssTest {
         ByteArrayOutputStream os = new ByteArrayOutputStream();
         PdfRendererBuilder builder = new PdfRendererBuilder();
         builder.withW3cDocument(doc, null);
+        // Deeper than the default document depth limit, which this test is not about.
+        builder.useRenderLimits(RenderLimits.DEFAULT.withMaxDocumentDepth(1000));
         builder.toStream(os);
         builder.testMode(true);
         builder.run();
