@@ -184,7 +184,7 @@ public class Breaker {
             int n = context.indexOfLineFeedFromStart();
             if (n > -1) {
                 context.setEnd(context.getStart() + n + 1);
-                context.setWidth(Breaker.getTextWidthWithSpacing(c, font, context.getCalculatedSubstring(), spacing, context.getTextDirection()));
+                context.setWidth(widthToLineFeed(c, font, context, n, spacing, avail));
                 context.setNeedsNewLine(true);
                 context.setEndsOnNL(true);
                 bareNewline = n == 0;
@@ -398,6 +398,33 @@ public class Breaker {
      * much shorter; a longer one breaks the text again with twice as many.
      */
     private static final int BREAK_WINDOW = 512;
+
+    /**
+     * The width of the text from the start to the line feed n characters on, or,
+     * when that is long, of a part of it already more than twice avail: the text
+     * is then too wide anyway, and measuring all of it for every line of a long
+     * paragraph took time with the square of its length. Parts are measured
+     * only without negative spacing, so that more text is never narrower.
+     */
+    private static int widthToLineFeed(
+            LayoutContext c, FSFont font, LineBreakContext context, int n, TextSpacing spacing, int avail) {
+        String master = context.getMaster();
+        int start = context.getStart();
+        if (n > BREAK_WINDOW && avail >= 0 && spacing.getLetterSpacing() >= 0 && spacing.getWordSpacing() >= 0) {
+            for (int size = BREAK_WINDOW; size < n; size = size > n / 2 ? n : size * 2) {
+                int end = start + size;
+                if (Character.isHighSurrogate(master.charAt(end - 1))) {
+                    end--;
+                }
+                int width = getTextWidthWithSpacing(
+                        c, font, master.substring(start, end), spacing, context.getTextDirection());
+                if (width / 2 > avail) {
+                    return width;
+                }
+            }
+        }
+        return getTextWidthWithSpacing(c, font, context.getCalculatedSubstring(), spacing, context.getTextDirection());
+    }
 
     /**
      * A break iterator may look a few characters ahead, so positions this close
