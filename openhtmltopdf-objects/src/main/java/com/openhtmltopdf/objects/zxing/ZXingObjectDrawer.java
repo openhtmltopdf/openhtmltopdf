@@ -26,7 +26,8 @@ import java.util.Map;
 import java.util.logging.Level;
 
 public class ZXingObjectDrawer implements FSObjectDrawer {
-
+    // 2000x2000, 16 MB as an ARGB image; far more detail than any barcode needs.
+    private static final long MAX_BARCODE_PIXELS = 4_000_000;
 
     private static Object handleValueForHint(EncodeHintType type, String value) {
         switch (type) {
@@ -105,8 +106,19 @@ public class ZXingObjectDrawer implements FSObjectDrawer {
 
         int finalWidth = (int) (width / dotsPerPixel);
         int finalHeight = (int) (height / dotsPerPixel);
+
+        // The image is scaled to the box when drawn, so a huge box needs no huge image.
+        int encodeWidth = finalWidth;
+        int encodeHeight = finalHeight;
+        long pixels = (long) finalWidth * finalHeight;
+        if (pixels > MAX_BARCODE_PIXELS) {
+            double scale = Math.sqrt((double) MAX_BARCODE_PIXELS / pixels);
+            encodeWidth = Math.max(1, (int) (finalWidth * scale));
+            encodeHeight = Math.max(1, (int) (finalHeight * scale));
+        }
+
         try {
-            BitMatrix bitMatrix = mfw.encode(value, barcodeFormat, finalWidth, finalHeight, encodeHints);
+            BitMatrix bitMatrix = mfw.encode(value, barcodeFormat, encodeWidth, encodeHeight, encodeHints);
 
             outputDevice.drawWithGraphics((float) x, (float) y, (float) width, (float) height, graphics2D -> {
                 graphics2D.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
