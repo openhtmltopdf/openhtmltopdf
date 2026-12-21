@@ -75,6 +75,9 @@ public abstract class AWTFSImage implements FSImage {
 
     static class NewAWTFSImage extends AWTFSImage {
         private BufferedImage img;
+        /** Set when scaled past the pixel limit: the size taken, while nothing is drawn. */
+        private int blankWidth = -1;
+        private int blankHeight;
         /** The image as stored, if it is shown turned by its EXIF orientation. */
         private final BufferedImage stored;
 
@@ -94,17 +97,17 @@ public abstract class AWTFSImage implements FSImage {
 
         @Override
         public int getWidth() {
-            return img.getWidth(null);
+            return blankWidth >= 0 ? blankWidth : img.getWidth(null);
         }
 
         @Override
         public int getHeight() {
-            return img.getHeight(null);
+            return blankWidth >= 0 ? blankHeight : img.getHeight(null);
         }
 
         @Override
         public BufferedImage getImage() {
-            return img;
+            return blankWidth >= 0 ? NullImage.EMPTY_IMAGE : img;
         }
 
         @Override
@@ -124,7 +127,14 @@ public abstract class AWTFSImage implements FSImage {
                 }
 
                 if (currentWith != targetWidth || currentHeight != targetHeight) {
-                    img = ImageUtil.getScaledInstance(img, targetWidth, targetHeight);
+                    if (ImageUtil.scaledExceedsPixelLimit(currentWith, currentHeight, targetWidth, targetHeight)) {
+                        // A side of 0 or less keeps the side of the image when scaled, so check that size.
+                        blankWidth = targetWidth <= 0 ? currentWith : targetWidth;
+                        blankHeight = targetHeight <= 0 ? currentHeight : targetHeight;
+                    } else {
+                        blankWidth = -1;
+                        img = ImageUtil.getScaledInstance(img, targetWidth, targetHeight);
+                    }
                 }
             }
         }

@@ -289,11 +289,10 @@ public class DisplayListCollector {
      * If we have cut-off boxes we have to process them as separate pages.
      */
     private void processShadowPages(RenderingContext c, Layer layer, int pageNumber, PageResult pg, DisplayListPageContainer dlPageList, boolean includeFloats) {
-        int shadowCnt = 0;
-        for (PageResult shadow : pg.shadowPages()) {
+        for (Map.Entry<Integer, PageResult> shadow : pg.shadowPages().entrySet()) {
+            int shadowCnt = shadow.getKey();
             DisplayListPageContainer shadowPage = dlPageList.getShadowPage(shadowCnt);
-            processPage(c, layer, shadow, shadowPage, includeFloats, pageNumber, shadowCnt);
-            shadowCnt++;
+            processPage(c, layer, shadow.getValue(), shadowPage, includeFloats, pageNumber, shadowCnt);
         }
     }
  
@@ -311,7 +310,7 @@ public class DisplayListCollector {
 	    PageResult pageBoxes = collector.getPageResult(pageNumber);
 
 	    if (shadowPageNumber >= 0 && pageBoxes.hasShadowPage(shadowPageNumber)) {
-		    pageBoxes = pageBoxes.shadowPages().get(shadowPageNumber);
+		    pageBoxes = pageBoxes.getShadowPage(shadowPageNumber);
 		} else if (shadowPageNumber >= 0) {
 		    /* Nothing for this float on this shadow page. */
 		    return;
@@ -351,8 +350,7 @@ public class DisplayListCollector {
 			DisplayListPageContainer dlPage = dlPages.getPageInstructions(pageNumber);
 			dlPage.addOp(dlo);
 
-			int shadowCount = collector.getPageResult(pageNumber).shadowPages().size();
-			for (int shadow = 0; shadow < shadowCount; shadow++) {
+			for (int shadow : collector.getPageResult(pageNumber).shadowPages().keySet()) {
 				dlPage.getShadowPage(shadow).addOp(dlo);
 			}
 		}
@@ -418,7 +416,7 @@ public class DisplayListCollector {
         PageResult pgResult = boxCollector.getPageResult(c.getPageNo());
         
         if (shadowPageNo >= 0 && pgResult.hasShadowPage(shadowPageNo)) {
-            processPage(c, bb.getContainingLayer(), pgResult.shadowPages().get(shadowPageNo), pgInstructions, /* includeFloats: */ false, c.getPageNo(), shadowPageNo);
+            processPage(c, bb.getContainingLayer(), pgResult.getShadowPage(shadowPageNo), pgInstructions, /* includeFloats: */ false, c.getPageNo(), shadowPageNo);
         } else if (shadowPageNo < 0) {
             processPage(c, bb.getContainingLayer(), pgResult, pgInstructions, /* includeFloats: */ false, c.getPageNo(), shadowPageNo);
         }

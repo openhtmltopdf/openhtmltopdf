@@ -148,6 +148,8 @@ public interface LogMessageId {
         LAYOUT_FUNCTION_NOT_IMPLEMENTED(XRLog.LAYOUT, "{} function not implemented at this time"),
         LAYOUT_UNSUPPORTED_SHAPE(XRLog.LAYOUT, "Unsupported shape: '{}'"),
         LAYOUT_NO_MAP_NAMED(XRLog.LAYOUT, "No map named: '{}'"),
+        LAYOUT_RETRY_BUDGET_EXHAUSTED(XRLog.LAYOUT, "Layout retries have laid out boxes again more often than RenderLimits.getMaxLayoutRetries() ({}) allows " +
+                "for this document: further boxes keep their first layout, so page breaks may fall where the document asks to avoid them"),
 
         GENERAL_MESSAGE(XRLog.GENERAL, "{}"),
         GENERAL_INVALID_INTEGER_PASSED_IN_VIEWBOX_ATTRIBUTE_FOR_SVG(XRLog.GENERAL, "Invalid integer passed in viewBox attribute for SVG: {}"),

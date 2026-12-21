@@ -87,6 +87,24 @@ public class FSLinearGradient {
     }
 
     /**
+     * @return whether there are two stops and every stop has a color. A stop that is
+     * not a color, such as an unknown keyword after "to", makes the gradient invalid,
+     * and it is not drawn.
+     */
+    public boolean isDrawable() {
+        return _stopPoints.size() >= 2 && hasColors(_stopPoints);
+    }
+
+    static boolean hasColors(List<StopPoint> stops) {
+        for (StopPoint stop : stops) {
+            if (stop.getColor() == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * @return whether value is a color, which a gradient's arguments start with when
      * they give no direction, shape or position.
      */
@@ -115,15 +133,21 @@ public class FSLinearGradient {
         }
         float first = stops.get(0).getLength();
         float period = stops.get(stops.size() - 1).getLength() - first;
-        if (period <= 0) {
+        if (!(period > 0) || Float.isInfinite(period)) {
+            // An infinite period, two huge stops far apart, repeats no more than once.
             return stops;
         }
 
-        int startRepeat = (int) Math.floor((from - first) / period);
-        int endRepeat = (int) Math.ceil((to - first) / period);
-        if ((long) (endRepeat - startRepeat) * stops.size() > MAX_REPEATED_STOPS) {
+        // In double: a hair's period overflows an int, and the difference wrapped
+        // round to look small.
+        double start = Math.floor((from - first) / period);
+        double end = Math.ceil((to - first) / period);
+        if (!(end > start && (end - start) * stops.size() <= MAX_REPEATED_STOPS)) {
+            // Too many repetitions, or none at all: an empty list has nothing to draw.
             return stops;
         }
+        int startRepeat = (int) start;
+        int endRepeat = (int) end;
 
         List<StopPoint> result = new ArrayList<>();
         for (int k = startRepeat; k < endRepeat; k++) {

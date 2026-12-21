@@ -22,6 +22,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -489,6 +490,45 @@ public class ResourceLimitsTest {
 
         try (PDDocument doc = Loader.loadPDF(pdf(html))) {
             assertTrue(doc.getNumberOfPages() < 10);
+        }
+    }
+
+    /**
+     * A line and its footnote both as tall as the page: the footnote area, placed at the
+     * top of the next page, stayed mapped to the line's page after it was removed, and
+     * was laid out again there after its layer was gone, failing the render.
+     */
+    @Test(timeout = 20_000)
+    public void testFootnoteAndLineAsTallAsThePage() throws IOException {
+        String html =
+            "<html><head><style>@page{size:200px 200px;margin:0;@footnote{max-height:100%}}" +
+            " body{margin:0} p{line-height:200px;margin:0} span.fn{float:footnote}</style></head><body>" +
+            "<p>a<span class=\"fn\"><div style=\"height:200px\">footnote</div></span>b</p><p>c</p>" +
+            "</body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+            assertTrue(doc.getNumberOfPages() < 10);
+        }
+    }
+
+    /**
+     * Columns inside columns added their footnotes while the outer columns were laid
+     * out with pagination off, and adding a footnote switched pagination back on for
+     * the rest of the outer columns, which then failed.
+     */
+    @Test(timeout = 20_000)
+    public void testFootnoteInNestedColumns() throws IOException {
+        String html =
+            "<html><head><style>@page{size:200px 200px;margin:0} span.fn{float:footnote}</style></head><body>" +
+            "<div style=\"column-count:2\"><p>a</p><div style=\"column-count:2\">" +
+            "<p>x<span class=\"fn\">note</span>y</p><p>z</p></div><p>after</p><p>end</p></div>" +
+            "</body></html>";
+
+        try (PDDocument doc = Loader.loadPDF(pdf(html))) {
+            String text = new PDFTextStripper().getText(doc);
+            assertTrue(text, text.contains("note"));
+            assertTrue(text, text.contains("end"));
+            assertEquals(text, text.indexOf("note"), text.lastIndexOf("note"));
         }
     }
 

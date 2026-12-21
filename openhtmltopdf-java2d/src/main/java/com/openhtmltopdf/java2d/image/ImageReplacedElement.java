@@ -31,6 +31,10 @@ import com.openhtmltopdf.layout.LayoutContext;
  */
 public class ImageReplacedElement implements ReplacedElement {
     protected Image _image;
+
+    /** Set when scaled past the pixel limit: the size taken, while nothing is drawn. */
+    private int _blankWidth = -1;
+    private int _blankHeight;
     
     private Point _location = new Point(0, 0);
 
@@ -63,7 +67,12 @@ public class ImageReplacedElement implements ReplacedElement {
 	            newH = (int)(h * ((double)newW / w));
 	        }
 
-            if (w != newW || h != newH) {
+            if ((w != newW || h != newH) && ImageUtil.scaledExceedsPixelLimit(w, h, newW, newH)) {
+                // A side of 0 or less keeps the side of the image when scaled, so check that size.
+                _blankWidth = newW <= 0 ? w : newW;
+                _blankHeight = newH <= 0 ? h : newH;
+                image = ImageUtil.createTransparentImage(1, 1);
+            } else if (w != newW || h != newH) {
                 if (image instanceof BufferedImage) {
                     image = ImageUtil.getScaledInstance((BufferedImage) image, newW, newH);
                 } else {
@@ -83,13 +92,13 @@ public class ImageReplacedElement implements ReplacedElement {
     /** {@inheritDoc} */
     @Override
     public int getIntrinsicHeight() {
-        return _image.getHeight(null);
+        return _blankWidth >= 0 ? _blankHeight : _image.getHeight(null);
     }
 
     /** {@inheritDoc} */
     @Override
     public int getIntrinsicWidth() {
-        return _image.getWidth(null);
+        return _blankWidth >= 0 ? _blankWidth : _image.getWidth(null);
     }
 
     /** {@inheritDoc} */

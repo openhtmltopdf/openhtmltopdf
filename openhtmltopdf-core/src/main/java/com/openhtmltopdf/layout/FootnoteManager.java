@@ -31,6 +31,10 @@ public class FootnoteManager {
         // so may not be mutable.
         List<PageBox> pages;
 
+        // The page the area was placed for. Not among the pages when the area
+        // starts at the top of the next page, but mapped to the area all the same.
+        PageBox firstPage;
+
         // The footnote area max-height or -1 if not provided
         // in footnote at-rule.
         public float maxHeight;
@@ -130,6 +134,7 @@ public class FootnoteManager {
 
         firstPage.setFootnoteAreaHeight(firstPageHeight);
         _footnoteAreas.put(firstPage, area);
+        area.firstPage = firstPage;
 
         boolean multiPage;
 
@@ -156,7 +161,7 @@ public class FootnoteManager {
             // our simple positioning may have resulted in split line boxes
             // over two pages. Layout will take care to avoid this.
             area.footnoteArea.reset(c);
-            area.footnoteArea.layout(c);
+            c.layoutUncounted(() -> area.footnoteArea.layout(c));
             area.footnoteArea.calcChildLocations();
 
             // The number of pages covered by this footnote area may have increased
@@ -181,11 +186,12 @@ public class FootnoteManager {
                 firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
                 area.footnoteArea.setAbsY(firstPage.getBottom() - actualFirstPageHeight);
                 area.footnoteArea.reset(c);
-                area.footnoteArea.layout(c);
+                c.layoutUncounted(() -> area.footnoteArea.layout(c));
                 area.footnoteArea.calcChildLocations();
                 clearFootnoteAreaPages(area);
                 firstPage.setFootnoteAreaHeight(actualFirstPageHeight);
                 _footnoteAreas.put(firstPage, area);
+                area.firstPage = firstPage;
                 int finalDesiredHeight = area.footnoteArea.getBorderBoxHeight(c);
                 reserveSubsequentPagesForFootnoteArea(c, area, finalDesiredHeight,
                         area.footnoteArea.getAbsY(), 1);
@@ -238,6 +244,14 @@ public class FootnoteManager {
 
             area.pages = null;
         }
+
+        // Left mapped, a removed area would be found again for its first page and laid
+        // out after its layer was detached.
+        if (area.firstPage != null && _footnoteAreas.get(area.firstPage) == area) {
+            area.firstPage.setFootnoteAreaHeight(0);
+            _footnoteAreas.remove(area.firstPage);
+        }
+        area.firstPage = null;
     }
 
     /**
@@ -260,17 +274,26 @@ public class FootnoteManager {
      * See {@link #addFootnoteBody(LayoutContext, BlockBox, LineBox)}.
      */
     public void addFootnoteBody(LayoutContext c, BlockBox footnoteBody, PageBox page, int lineHeight) {
-        FootnoteArea footnote = _footnoteAreas.get(page);
-
         // We need to know that we are in the footnote area during layout so we
         // know which page bottom to use.
+        boolean wasInFloatBottom = c.isInFloatBottom();
         c.setIsInFloatBottom(true);
+        try {
+            addFootnoteBody0(c, footnoteBody, page, lineHeight);
+        } finally {
+            c.setIsInFloatBottom(wasInFloatBottom);
+        }
+    }
 
+    private void addFootnoteBody0(LayoutContext c, BlockBox footnoteBody, PageBox page, int lineHeight) {
+        FootnoteArea footnote = _footnoteAreas.get(page);
         boolean createdArea = false;
 
         if (footnote == null) {
             footnote = createFootnoteArea(c, page);
             createdArea = true;
+        } else {
+            page = areaFirstPage(footnote, page);
         }
 
         footnoteBody.setContainingBlock(footnote.footnoteArea.getContainingBlock());
@@ -285,13 +308,33 @@ public class FootnoteManager {
 
         // FIXME: Not very efficient to layout all footnotes again after one
         // is added.
-        c.setIsPrintOverride(false);
-        footnote.footnoteArea.layout(c);
-        c.setIsPrintOverride(null);
+        layoutWithoutPagination(c, footnote.footnoteArea);
 
         positionFootnoteArea(c, footnote, page, lineHeight, true);
+    }
 
-        c.setIsInFloatBottom(false);
+    /**
+     * Lays out a footnote area with pagination off, then restores the print override
+     * found, as footnotes may be added while columns have pagination off.
+     */
+    private static void layoutWithoutPagination(LayoutContext c, BlockBox footnoteArea) {
+        Boolean printOverride = c.getIsPrintOverride();
+        c.setIsPrintOverride(false);
+        try {
+            c.layoutUncounted(() -> footnoteArea.layout(c));
+        } finally {
+            c.setIsPrintOverride(printOverride);
+        }
+    }
+
+    /**
+     * The page an area starts on, when the given page is one of the pages it
+     * continues on. Positioned from such a page instead, the area would move one
+     * page down, reserve the next page, and a line moving past the reserved pages
+     * would push it along page after page.
+     */
+    private static PageBox areaFirstPage(FootnoteArea area, PageBox page) {
+        return area.pages != null && area.pages.indexOf(page) > 0 ? area.pages.get(0) : page;
     }
 
     /**
@@ -321,17 +364,17 @@ public class FootnoteManager {
             _containerMap.remove(body);
 
             if (area.footnoteArea.getChildCount() > 0) {
+                boolean wasInFloatBottom = c.isInFloatBottom();
                 c.setIsInFloatBottom(true);
+                try {
+                    area.footnoteArea.reset(c);
 
-                area.footnoteArea.reset(c);
+                    layoutWithoutPagination(c, area.footnoteArea);
 
-                c.setIsPrintOverride(false);
-                area.footnoteArea.layout(c);
-                c.setIsPrintOverride(null);
-
-                positionFootnoteArea(c, area, page, lineHeight, true);
-
-                c.setIsInFloatBottom(false);
+                    positionFootnoteArea(c, area, areaFirstPage(area, page), lineHeight, true);
+                } finally {
+                    c.setIsInFloatBottom(wasInFloatBottom);
+                }
             } else {
                 if (area.footnoteArea.getLayer() != null) {
                     area.footnoteArea.getLayer().detach();

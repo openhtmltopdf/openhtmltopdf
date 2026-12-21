@@ -46,6 +46,7 @@ import com.openhtmltopdf.render.displaylist.DisplayListPainter;
 import com.openhtmltopdf.render.displaylist.DisplayListContainer.DisplayListPageContainer;
 import com.openhtmltopdf.render.simplepainter.SimplePainter;
 import com.openhtmltopdf.resource.XMLResource;
+import com.openhtmltopdf.util.DocumentDepth;
 import com.openhtmltopdf.simple.extend.XhtmlNamespaceHandler;
 import com.openhtmltopdf.swing.NaiveUserAgent;
 import com.openhtmltopdf.util.ThreadCtx;
@@ -96,6 +97,7 @@ public class Java2DRenderer implements Closeable {
 		Java2DUserAgent uac = new Java2DUserAgent();
 
 		if (this._svgImpl != null) {
+			this._svgImpl.withUserAgent(uac);
 			// So that SVGs used as CSS images, such as a background-image, can be drawn too.
 			uac.setSVGDrawer(this._svgImpl);
 			uac.setDotsPerPixel(DEFAULT_DOTS_PER_PIXEL);
@@ -193,23 +195,30 @@ public class Java2DRenderer implements Closeable {
         }
         
         this._defaultTextDirection = unicode.textDirection ? BidiSplitter.RTL : BidiSplitter.LTR;
-        
-        if (doc.html != null) {
-            this.setDocumentFromString(doc.html, doc.baseUri);
-        }
-        else if (doc.document != null) {
-            this.setDocument(doc.document, doc.baseUri);
-        }
-        else if (doc.uri != null) {
-            this.setDocument(doc.uri);
-        }
-        else if (doc.file != null) {
-            try {
-                this.setDocument(doc.file);
-            } catch (IOException e) {
-                XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.EXCEPTION_PROBLEM_TRYING_TO_READ_INPUT_XHTML_FILE, e);
-                throw new RuntimeException("File IO problem", e);
+
+        try {
+            if (doc.html != null) {
+                this.setDocumentFromString(doc.html, doc.baseUri);
             }
+            else if (doc.document != null) {
+                this.setDocument(doc.document, doc.baseUri);
+            }
+            else if (doc.uri != null) {
+                this.setDocument(doc.uri);
+            }
+            else if (doc.file != null) {
+                try {
+                    this.setDocument(doc.file);
+                } catch (IOException e) {
+                    XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.EXCEPTION_PROBLEM_TRYING_TO_READ_INPUT_XHTML_FILE, e);
+                    throw new RuntimeException("File IO problem", e);
+                }
+            }
+        } catch (RuntimeException | Error e) {
+            // The shared context was registered with the thread, and close() is never
+            // called on a renderer that was not built, such as for a document too deep.
+            OpenUtil.tryQuietly(ThreadCtx::cleanup);
+            throw e;
         }
 	}
 	
@@ -244,6 +253,8 @@ public class Java2DRenderer implements Closeable {
          */
         for (FSDOMMutator domMutator : _domMutators)
             domMutator.mutateDocument(doc);
+
+        DocumentDepth.check(doc, _sharedContext.getRenderLimits().getMaxDocumentDepth());
 
         //TODOgetFontResolver().flushFontFaceFonts();
 

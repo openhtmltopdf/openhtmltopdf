@@ -23,6 +23,7 @@ package com.openhtmltopdf.layout;
 import java.util.List;
 
 import com.openhtmltopdf.css.constants.CSSName;
+import com.openhtmltopdf.layout.LayoutContext.BlockBoxingState;
 import com.openhtmltopdf.render.BlockBox;
 import com.openhtmltopdf.render.LineBox;
 import com.openhtmltopdf.render.MarkerData;
@@ -80,19 +81,56 @@ public class LayoutUtil {
 
         int initialY = block.getY();
 
-        block.layout(c);
+        boolean mayBePending = pendingFloats != null && currentLine.isContainsContent();
 
-        c.getBlockFormattingContext().floatBox(c, block);
+        if (mayBePending && !c.isLayingOutOnce()) {
+            // If the float moves below the line, this layout only told its width and
+            // is thrown away. So nested floats and inline-blocks are laid out once
+            // here; only if that left out a layout, the float is laid out again.
+            LayoutState state = c.copyStateForRelayout();
+            BlockBoxingState boxingState = c.getBlockBoxingState();
+            int skipped = c.getSkippedRelayouts();
 
-        if (pendingFloats != null &&
-                (pendingFloats.size() > 0 || block.getWidth() > avail) &&
-                currentLine.isContainsContent()) {
-            block.reset(c);
-            result.setPending(true);
+            c.setLayingOutOnce(true);
+            try {
+                block.layout(c);
+            } finally {
+                c.setLayingOutOnce(false);
+            }
+
+            if (c.getSkippedRelayouts() != skipped && !isPending(block, avail, pendingFloats) &&
+                c.takeLayoutRetry()) {
+                block.reset(c);
+                c.restoreStateForRelayout(state);
+                c.setBlockBoxingState(boxingState);
+                block.setContainingLayer(currentLine.getContainingLayer());
+                block.setY(initialY);
+                block.calcInitialFloatedCanvasLocation(c);
+                block.layout(c);
+            }
         } else {
-            if (c.isPrint()) {
-                positionFloatOnPage(c, currentLine, block, initialY != block.getY());
-                c.getRootLayer().ensureHasPage(c, block);
+            block.layout(c);
+        }
+
+        boolean pending = mayBePending && isPending(block, avail, pendingFloats);
+
+        if (pending && c.isLayingOutOnce()) {
+            // Nested in a float or inline-block laid out again: keep this layout and
+            // only move the float below the line, see layoutPendingFloat.
+            c.countSkippedRelayout();
+            result.setPending(true);
+            result.setLaidOut(true);
+        } else {
+            c.getBlockFormattingContext().floatBox(c, block);
+
+            if (pending) {
+                block.reset(c);
+                result.setPending(true);
+            } else {
+                if (c.isPrint()) {
+                    positionFloatOnPage(c, currentLine, block, initialY != block.getY());
+                    c.getRootLayer().ensureHasPage(c, block);
+                }
             }
         }
 
@@ -100,6 +138,37 @@ public class LayoutUtil {
         c.setCurrentMarkerData(markerData);
 
         return result;
+    }
+
+    private static boolean isPending(BlockBox block, int avail, List<FloatLayoutResult> pendingFloats) {
+        return pendingFloats.size() > 0 || block.getWidth() > avail;
+    }
+
+    /**
+     * Places a pending float below the line it was deferred from. A float that kept
+     * its layout is only moved, else it is laid out here.
+     */
+    public static void layoutPendingFloat(
+            final LayoutContext c, LineBox currentLine, FloatLayoutResult pending, int avail) {
+        BlockBox block = pending.getBlock();
+
+        if (!pending.isLaidOut()) {
+            layoutFloated(c, currentLine, block, avail, null);
+            return;
+        }
+
+        block.setStaticEquivalent(currentLine);
+        block.setY(currentLine.getY() + currentLine.getHeight());
+        block.calcInitialFloatedCanvasLocation(c);
+
+        int initialY = block.getY();
+
+        c.getBlockFormattingContext().floatBox(c, block);
+
+        if (c.isPrint()) {
+            positionFloatOnPage(c, currentLine, block, initialY != block.getY());
+            c.getRootLayer().ensureHasPage(c, block);
+        }
     }
 
     private static void positionFloatOnPage(
@@ -110,25 +179,64 @@ public class LayoutUtil {
             block.calcCanvasLocation();
             resetAndFloatBlock(c, currentLine, block);
         } else if (block.getStyle().isAvoidPageBreakInside() && block.crossesPageBreak(c)) {
+            if (c.isLayingOutOnce() || !c.takeLayoutRetry()) {
+                // Nested in a float or inline-block laid out again: no retries, as these
+                // would multiply with each level of nesting. Likewise once the run's
+                // retry budget is used up.
+                c.countSkippedRelayout();
+                return;
+            }
+
             int clearDelta = block.forcePageBreakBefore(c, block.getStyle().getIdent(CSSName.BREAK_BEFORE), false);
 
             block.calcCanvasLocation();
-            resetAndFloatBlock(c, currentLine, block);
+            layoutAndFloatBlockAgain(c, currentLine, block);
 
             if (block.crossesPageBreak(c)) {
                 block.setY(block.getY() - clearDelta);
                 block.calcCanvasLocation();
-                resetAndFloatBlock(c, currentLine, block);
+                layoutAndFloatBlockAgain(c, currentLine, block);
             }
         } else if (movedVertically) {
-            resetAndFloatBlock(c, currentLine, block);
+            if (c.isLayingOutOnce() || !c.takeLayoutRetry()) {
+                // Already moved, with its content, by floatBox.
+                c.countSkippedRelayout();
+                return;
+            }
+            layoutAndFloatBlockAgain(c, currentLine, block);
         }
     }
 
+    /**
+     * Lays out a float again at its new position. Floats and inline-blocks nested
+     * inside are laid out once: laying them out again too, at every level, made the
+     * work grow exponentially with the nesting depth.
+     */
     private static void resetAndFloatBlock(final LayoutContext c, LineBox currentLine, BlockBox block) {
+        if (c.isLayingOutOnce() || !c.takeLayoutRetry()) {
+            // Keep the layout, only follow the move.
+            c.countSkippedRelayout();
+            block.getFloatedBoxData().getManager().removeFloat(block);
+            block.getFloatedBoxData().getDrawingLayer().removeFloat(block);
+            c.getBlockFormattingContext().floatBox(c, block);
+            return;
+        }
+
+        layoutAndFloatBlockAgain(c, currentLine, block);
+    }
+
+    /**
+     * {@link #resetAndFloatBlock} once the caller has decided to lay the float out again.
+     */
+    private static void layoutAndFloatBlockAgain(final LayoutContext c, LineBox currentLine, BlockBox block) {
         block.reset(c);
         block.setContainingLayer(currentLine.getContainingLayer());
-        block.layout(c);
+        c.setLayingOutOnce(true);
+        try {
+            block.layout(c);
+        } finally {
+            c.setLayingOutOnce(false);
+        }
         c.getBlockFormattingContext().floatBox(c, block);
     }
 }

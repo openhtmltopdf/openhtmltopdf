@@ -303,7 +303,10 @@ public class FlowingColumnContainerBox extends BlockBox {
         // FIXME: Don't sort if we have in order - common case.
         Collections.sort(store.breaks, 
                 Comparator.comparingInt(brk -> brk.box.getAbsY() + brk.box.getBorderBoxHeight(c)));
-        final Map<Box, List<BlockBox>> footnotes = findFootnotes(store.breaks);
+        // Columns nested in columns are laid out with pagination off, as part of the outer
+        // columns' one long column: the outer columns add the footnotes of both.
+        final Map<Box, List<BlockBox>> footnotes =
+                c.isPrint() ? findFootnotes(store.breaks) : Collections.<Box, List<BlockBox>>emptyMap();
         final boolean haveFootnotes = !footnotes.isEmpty();
 
         if (child.getHeight() <= colHeight && !haveFootnotes) {
@@ -510,6 +513,7 @@ public class FlowingColumnContainerBox extends BlockBox {
 
     @Override
     public void layout(LayoutContext c, int contentStart) {
+        countLayout(c);
         BlockFormattingContext bfc = new BlockFormattingContext(this, c);
         c.pushBFC(bfc);
         
@@ -533,9 +537,15 @@ public class FlowingColumnContainerBox extends BlockBox {
         _child.setAbsX(this.getAbsX());
         _child.setAbsY(this.getAbsY());
 
+        // Restore the override we found: columns nested in columns would otherwise
+        // switch pagination back on in the middle of the outer columns.
+        Boolean printOverride = c.getIsPrintOverride();
         c.setIsPrintOverride(false);
-        _child.layout(c, contentStart);
-        c.setIsPrintOverride(null);
+        try {
+            _child.layout(c, contentStart);
+        } finally {
+            c.setIsPrintOverride(printOverride);
+        }
 
         int height = adjustUnbalanced(c, _child, (int) colGap, colWidth, colCount, this.getLeftMBP() + this.getX());
         _child.setHeight(0);

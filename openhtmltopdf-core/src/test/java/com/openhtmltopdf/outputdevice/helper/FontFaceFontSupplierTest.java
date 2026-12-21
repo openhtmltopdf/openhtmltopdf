@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 
-import java.nio.charset.StandardCharsets;
 
 import org.junit.Test;
 
@@ -61,14 +60,13 @@ public class FontFaceFontSupplierTest {
     }
 
     /**
-     * A data URI already identifies the font by its content, but is far too long to hold on to.
+     * A data URI carries the font itself and is checked by the user agent every time, so it is
+     * cached by content, not by a key of its own: in any case of the scheme.
      */
     @Test
-    public void testDataSrcIsKeyedOnItsHash() {
+    public void testDataSrcHasNoKey() {
         String src = "data:font/ttf;base64,AAEAAAALAIAAAwAwT1MvMg8SBfoAAAC8AAAAYGNtYXA";
-        String key = cacheKey("file:/documents/one/index.html", src);
-
-        assertEquals(FontCache.contentCacheKey(src.getBytes(StandardCharsets.UTF_8)), key);
-        assertNotEquals(key, cacheKey("file:/documents/one/index.html", src + "XYZ"));
+        assertNull(cacheKey("file:/documents/one/index.html", src));
+        assertNull(cacheKey("file:/documents/one/index.html", "DATA" + src.substring(4)));
     }
 }

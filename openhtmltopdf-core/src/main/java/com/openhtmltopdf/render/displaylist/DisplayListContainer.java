@@ -9,9 +9,15 @@ public abstract class DisplayListContainer {
 		private List<DisplayListOperation> ops = null;
 		private List<DisplayListPageContainer> shadowPages = null;
 		private final DisplayListPageContainer basePage;
+		private final PageBudget budget;
 		
 		public DisplayListPageContainer(DisplayListPageContainer basePage) {
+		    this(basePage, null);
+		}
+
+		DisplayListPageContainer(DisplayListPageContainer basePage, PageBudget budget) {
 		    this.basePage = basePage;
+		    this.budget = budget;
 		}
 		
 		public boolean isShadowPage() {
@@ -31,6 +37,9 @@ public abstract class DisplayListContainer {
 		
 		private void addShadowsUntil(int shadow) {
 		    for (int i = this.shadowPages.size(); i <= shadow; i++) {
+		        if (this.budget != null) {
+		            this.budget.addShadowPage();
+		        }
 		        this.shadowPages.add(new DisplayListPageContainer(this));
 		    }
 		}
@@ -61,6 +70,22 @@ public abstract class DisplayListContainer {
 		}
 	}
 	
+	/**
+	 * Counts the shadow pages of all base pages of a document, so together with
+	 * the base pages they stay within RenderLimits.getMaxPageCount().
+	 */
+	static class PageBudget {
+	    private long pageCount;
+
+	    PageBudget(int basePages) {
+	        this.pageCount = basePages;
+	    }
+
+	    void addShadowPage() {
+	        PagedBoxCollector.checkPageLimit(++pageCount);
+	    }
+	}
+
 	public abstract DisplayListPageContainer getPageInstructions(int pg);
 	public abstract int getMinPage();
 	public abstract int getMaxPage();

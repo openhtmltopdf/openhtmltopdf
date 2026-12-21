@@ -23,6 +23,7 @@ import java.awt.Rectangle;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.Map;
+import java.util.logging.Level;
 
 import org.w3c.dom.Element;
 
@@ -52,6 +53,9 @@ import com.openhtmltopdf.render.FSFontMetrics;
 import com.openhtmltopdf.render.InlineBox;
 import com.openhtmltopdf.render.MarkerData;
 import com.openhtmltopdf.render.PageBox;
+import com.openhtmltopdf.util.LimitExceededException;
+import com.openhtmltopdf.util.LogMessageId;
+import com.openhtmltopdf.util.XRLog;
 
 /**
  * This class tracks state which changes over the course of a layout run.
@@ -93,12 +97,52 @@ public class LayoutContext implements CssContext {
 
     private int _noPageBreak = 0;
 
+    /**
+     * How deep layout retries of one kind (page clears, cell relayouts) may nest.
+     * One paginated table already nests two page clears (table, then row); a retry
+     * lays out its whole subtree again, so unbounded nesting costs time exponential
+     * in the depth.
+     */
+    public static final int MAX_NESTED_LAYOUT_RETRIES = 2;
+
+    /**
+     * Retries may lay out boxes again up to this many times as many boxes as were laid
+     * out the first time, so a large document has room in proportion to its size.
+     */
+    private static final int RELAYOUTS_PER_BOX = 10;
+
+    /**
+     * Boxes laid out for the first time, and laid out again, in this run. Each kind of
+     * retry limits how deep it nests in itself, which still leaves its count polynomial
+     * in the depth, and retries of different kinds nested in each other multiply. So
+     * the work of all retries together is bounded, by counting the boxes they lay out
+     * again against
+     * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxLayoutRetries()}.
+     */
+    private int _boxLayoutDepth = 0;
+
+    private long _firstLayouts = 0;
+    private long _relayouts = 0;
+    private int _uncountedLayouts = 0;
+    private boolean _warnedRelayoutBudget = false;
+
     private Layer _rootDocumentLayer;
     private PageBox _page;
 
     private boolean _mayCheckKeepTogether = true;
 
     private boolean _inAvoidRunRelayout = false;
+    private boolean _layingOutOnce = false;
+    private int _skippedRelayouts = 0;
+    private boolean _buildingColumnCopy = false;
+
+    private int _pageClearRetryDepth = 0;
+
+    private int _cellRelayoutDepth = 0;
+
+    private boolean _measuringRunningSection = false;
+
+    private boolean _inWidowsRelayout = false;
 
     private boolean _lineBreakedBecauseOfNoWrap = false;
 
@@ -408,6 +452,13 @@ public class LayoutContext implements CssContext {
     	this.isPrintOverride = isPrint;
     }
 
+    /**
+     * @return true, false or null for no override.
+     */
+    public Boolean getIsPrintOverride() {
+        return this.isPrintOverride;
+    }
+
     public StyleTracker getFirstLinesTracker() {
         return _firstLines;
     }
@@ -546,6 +597,175 @@ public class LayoutContext implements CssContext {
 
     public void setInAvoidRunRelayout(boolean inAvoidRunRelayout) {
         _inAvoidRunRelayout = inAvoidRunRelayout;
+    }
+
+    /**
+     * How many page-clear retries of enclosing boxes are in progress. A page clear
+     * nested deeper than {@link #MAX_NESTED_LAYOUT_RETRIES} is not retried: each retry
+     * lays out the whole subtree again, so retries inside retries multiply with the
+     * nesting depth.
+     */
+    public int getPageClearRetryDepth() {
+        return _pageClearRetryDepth;
+    }
+
+    public void setPageClearRetryDepth(int depth) {
+        _pageClearRetryDepth = depth;
+    }
+
+    /**
+     * How many table cells are being laid out again for their vertical alignment
+     * around this point. As with page clears, deeper relayouts are not done.
+     */
+    public int getCellRelayoutDepth() {
+        return _cellRelayoutDepth;
+    }
+
+    public void setCellRelayoutDepth(int depth) {
+        _cellRelayoutDepth = depth;
+    }
+
+    /**
+     * Whether a paginated table is laying out its header or footer only to measure it.
+     * Paginated tables inside are then laid out without measuring their own header
+     * and footer, which would repeat the measurement at every level of nesting.
+     */
+    public boolean isMeasuringRunningSection() {
+        return _measuringRunningSection;
+    }
+
+    public void setMeasuringRunningSection(boolean measuring) {
+        _measuringRunningSection = measuring;
+    }
+
+    /**
+     * Whether a block is breaking its lines again to satisfy widows. Blocks laid out
+     * inside it, such as inline-blocks, then do not retry their own widows, which
+     * would multiply the layouts with the nesting depth.
+     */
+    public boolean isInWidowsRelayout() {
+        return _inWidowsRelayout;
+    }
+
+    public void setInWidowsRelayout(boolean inWidowsRelayout) {
+        _inWidowsRelayout = inWidowsRelayout;
+    }
+
+    /**
+     * Whether a float or an inline-block is being laid out again, at a new position,
+     * or laid out only to measure it. Floats and inline-blocks nested inside it are
+     * then laid out once, without layouts again of their own, so these do not
+     * multiply with the nesting depth.
+     */
+    public boolean isLayingOutOnce() {
+        return _layingOutOnce;
+    }
+
+    public void setLayingOutOnce(boolean layingOutOnce) {
+        _layingOutOnce = layingOutOnce;
+    }
+
+    /**
+     * Counts the layouts left out while {@link #isLayingOutOnce()}, so a caller can
+     * tell whether its layout came out as it would have without that.
+     */
+    public void countSkippedRelayout() {
+        _skippedRelayouts++;
+    }
+
+    public int getSkippedRelayouts() {
+        return _skippedRelayouts;
+    }
+
+    /**
+     * Whether the boxes being built are the copy of a column container's content that
+     * sits next to its column box and is never laid out.
+     */
+    public boolean isBuildingColumnCopy() {
+        return _buildingColumnCopy;
+    }
+
+    public void setBuildingColumnCopy(boolean buildingColumnCopy) {
+        _buildingColumnCopy = buildingColumnCopy;
+    }
+
+    /**
+     * Called as the layout of a block box starts, paired with {@link #exitBoxLayout()}.
+     * Layout recurses with the nesting of the boxes, and missing table parts get boxes of
+     * their own: a table cell without a table and row nests four boxes for its one
+     * element. So boxes are held to a limit as well, before the stack overflows: a third
+     * more than {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxDocumentDepth()},
+     * as a table without a row group element (common in XHTML) has four boxes for its
+     * three elements. Past it, a {@link LimitExceededException} is thrown.
+     */
+    public void enterBoxLayout() {
+        int maxElements = _sharedContext.getRenderLimits().getMaxDocumentDepth();
+        long max = maxElements + maxElements / 3L;
+        if (_boxLayoutDepth >= max) {
+            throw new LimitExceededException(
+                    "The boxes of the document are nested more than " + max +
+                    " deep, the limit for RenderLimits.getMaxDocumentDepth() of " + maxElements);
+        }
+        _boxLayoutDepth++;
+    }
+
+    public void exitBoxLayout() {
+        _boxLayoutDepth--;
+    }
+
+    /**
+     * Counts a box layout, for {@link #takeLayoutRetry()}.
+     *
+     * @param again whether the box was laid out before in this run.
+     */
+    public void countLayout(boolean again) {
+        if (_uncountedLayouts > 0) {
+            return;
+        }
+        if (again) {
+            _relayouts++;
+        } else {
+            _firstLayouts++;
+        }
+    }
+
+    /**
+     * Lays out boxes without counting them for {@link #takeLayoutRetry()}: for layouts that
+     * are not retries, such as a footnote area laid out again for each footnote added to
+     * it, so that a document with many footnotes does not use up the budget of its retries.
+     */
+    public void layoutUncounted(Runnable layout) {
+        _uncountedLayouts++;
+        try {
+            layout.run();
+        } finally {
+            _uncountedLayouts--;
+        }
+    }
+
+    /**
+     * Whether a box may be laid out again, rather than keep its first layout. Every
+     * place that retries a layout asks here first. Retries are allowed until they have
+     * laid out boxes again
+     * {@link com.openhtmltopdf.outputdevice.helper.RenderLimits#getMaxLayoutRetries()}
+     * times, or ten times as many as were laid out the first time if that is more.
+     *
+     * @return false when the budget is used up and the retry must be skipped. The first
+     * time, a warning is logged.
+     */
+    public boolean takeLayoutRetry() {
+        long max = Math.max(
+                _sharedContext.getRenderLimits().getMaxLayoutRetries(),
+                RELAYOUTS_PER_BOX * _firstLayouts);
+        if (_relayouts >= max) {
+            if (!_warnedRelayoutBudget) {
+                _warnedRelayoutBudget = true;
+                XRLog.log(Level.WARNING, LogMessageId.LogMessageId1Param.LAYOUT_RETRY_BUDGET_EXHAUSTED,
+                        _sharedContext.getRenderLimits().getMaxLayoutRetries());
+            }
+            return false;
+        }
+        return true;
     }
 
     public boolean isMayCheckKeepTogether() {

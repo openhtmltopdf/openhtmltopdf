@@ -40,6 +40,9 @@ public class WhitespaceStripper {
     public final static Pattern linefeed_space_collapse = Pattern.compile("\\s+\\n\\s+");//Pattern is thread-safe
     public final static Pattern linefeed_to_space = Pattern.compile("\\n");
     public final static Pattern tab_to_space = Pattern.compile("\\t");
+
+    // Far past any real tab stop; each tab becomes this many spaces.
+    private static final int MAX_TAB_SIZE = 100;
     public final static Pattern space_collapse = Pattern.compile("(?: )+");
     public final static Pattern space_before_linefeed_collapse = Pattern.compile("[\\s&&[^\\n]]\\n");
     
@@ -186,10 +189,13 @@ public class WhitespaceStripper {
 
         if (whitespace == IdentValue.PRE || whitespace == IdentValue.PRE_WRAP ||
             whitespace == IdentValue.BREAK_SPACES) {
-            int tabSize = (int) iB.getStyle().asFloat(CSSName.TAB_SIZE);
-            char[] tabs = new char[tabSize];
-            Arrays.fill(tabs, ' ');
-            text = tab_to_space.matcher(text).replaceAll(new String(tabs));
+            if (text.indexOf('\t') >= 0) {
+                float size = iB.getStyle().asFloat(CSSName.TAB_SIZE);
+                int tabSize = (int) Math.max(0, Math.min(size, MAX_TAB_SIZE));
+                char[] tabs = new char[tabSize];
+                Arrays.fill(tabs, ' ');
+                text = tab_to_space.matcher(text).replaceAll(new String(tabs));
+            }
         } else if (whitespace == IdentValue.PRE_LINE) {
             text = tab_to_space.matcher(text).replaceAll(SPACE);
             text = space_collapse.matcher(text).replaceAll(SPACE);

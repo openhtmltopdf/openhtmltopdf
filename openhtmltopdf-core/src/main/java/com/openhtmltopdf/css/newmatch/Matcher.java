@@ -79,6 +79,13 @@ public class Matcher {
     private final List<PageRule> _pageRules = new ArrayList<>();
     private final List<FontFaceRule> _fontFaceRules = new ArrayList<>();
 
+    /**
+     * Results of matching parts of selectors, kept for the document: an element
+     * shares its ancestors and siblings with others, and matching parts at them
+     * again per element took time with the square of the siblings.
+     */
+    private final MatchMemo _memo = new MatchMemo();
+
     public Matcher(
             TreeResolver tr, AttributeResolver ar, StylesheetFactory factory, List<Stylesheet> stylesheets, String medium) {
         _treeRes = tr;
@@ -88,11 +95,18 @@ public class Matcher {
         docMapper = createDocumentMapper(stylesheets, medium);
     }
 
+    /** @return how many results of matching parts of selectors are kept, for tests. */
+    int memoSize() {
+        return _memo.size();
+    }
+
     public CascadedStyle getCascadedStyle(Object e, boolean restyle) {
             Mapper em;
             if (!restyle) {
                 em = getMapper(e);
             } else {
+                // The document may have changed since the results were kept.
+                _memo.clear();
                 em = matchElement(e);
             }
             return em.getCascadedStyle(e);
@@ -112,7 +126,12 @@ public class Matcher {
         Mapper child = parent != null ? getMapper(parent) : docMapper;
 
         AllDescendantMapper descendants = new AllDescendantMapper(child.axes(), _attRes, _treeRes);
-        descendants.map(e);
+        MatchMemo memo = MatchMemo.begin(_memo);
+        try {
+            descendants.map(e);
+        } finally {
+            memo.end();
+        }
 
         return descendants.toCSS();
     }
@@ -224,11 +243,16 @@ public class Matcher {
     protected Mapper matchElement(Object e) {
             Object parent = _treeRes.getParentElement(e);
             Mapper child;
-            if (parent != null) {
-                Mapper m = getMapper(parent);
-                child = m.mapChild(e);
-            } else {//has to be document or fragment node
-                child = docMapper.mapChild(e);
+            MatchMemo memo = MatchMemo.begin(_memo);
+            try {
+                if (parent != null) {
+                    Mapper m = getMapper(parent);
+                    child = m.mapChild(e);
+                } else {//has to be document or fragment node
+                    child = docMapper.mapChild(e);
+                }
+            } finally {
+                memo.end();
             }
             return child;
     }
@@ -451,6 +475,8 @@ public class Matcher {
         final List<Selector> defaultChildAxes;
         /** Positions (in the indexed list) of the defaultChildAxes selectors. */
         private final int[] descendantPositions;
+        /** The defaultChildAxes selectors by identity, built when first needed. */
+        private Set<Selector> defaultChildAxesSet;
 
         RuleIndex(List<Selector> axes) {
             int size = axes.size();
@@ -562,6 +588,15 @@ public class Matcher {
          */
         List<Selector> mergeChained(List<Selector> chainedSelectors, int[] chainedPositions, int chainedCount) {
             List<Selector> result = new ArrayList<>(defaultChildAxes.size() + chainedCount);
+            // A selector is added once: in div div ... div each part is activated
+            // again by every ancestor that matched the part before, so the
+            // copies doubled per level. All copies of a selector lie within the
+            // position of its rule, so dropping them keeps the cascade order.
+            if (defaultChildAxesSet == null) {
+                defaultChildAxesSet = Collections.newSetFromMap(new IdentityHashMap<>());
+                defaultChildAxesSet.addAll(defaultChildAxes);
+            }
+            Set<Selector> added = Collections.newSetFromMap(new IdentityHashMap<>());
             int d = 0;
             for (int c = 0; c < chainedCount; c++) {
                 int pos = chainedPositions[c];
@@ -569,7 +604,10 @@ public class Matcher {
                     result.add(defaultChildAxes.get(d));
                     d++;
                 }
-                result.add(chainedSelectors.get(c));
+                Selector chained = chainedSelectors.get(c);
+                if (!defaultChildAxesSet.contains(chained) && added.add(chained)) {
+                    result.add(chained);
+                }
             }
             while (d < descendantPositions.length) {
                 result.add(defaultChildAxes.get(d));

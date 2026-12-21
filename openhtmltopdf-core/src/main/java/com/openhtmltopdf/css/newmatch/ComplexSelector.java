@@ -28,11 +28,41 @@ public class ComplexSelector {
      * the first compound; -1 otherwise.
      */
     private final int relativeCombinator;
+    /** See {@link #canBacktrack()}. */
+    private final boolean backtracks;
 
     public ComplexSelector(List<Selector> compounds, List<Integer> combinators, int relativeCombinator) {
         this.compounds = compounds;
         this.combinators = combinators;
         this.relativeCombinator = relativeCombinator;
+        this.backtracks = canBacktrack();
+    }
+
+    /**
+     * @return whether matching is memoized. A relative selector (its results kept
+     * for one anchor) is when it may backtrack: two combinators, the leading one
+     * included, that look at all ancestors or all previous siblings. Any other
+     * selector (its results kept for the document) is when it has one: each
+     * element would look at all its previous siblings again, time with the square
+     * of the siblings. Both are when selectors are nested left of the last
+     * compound. Otherwise matching is linear.
+     */
+    private boolean canBacktrack() {
+        int searching = relativeCombinator == DESCENDANT || relativeCombinator == SUBSEQUENT_SIBLING ? 1 : 0;
+        for (int c : combinators) {
+            if (c == DESCENDANT || c == SUBSEQUENT_SIBLING) {
+                searching++;
+            }
+        }
+        if (searching >= (relativeCombinator < 0 ? 1 : 2)) {
+            return true;
+        }
+        for (int i = 0; i < compounds.size() - 1; i++) {
+            if (compounds.get(i).hasSelectorArguments()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public int getSpecificityB() {
@@ -51,7 +81,15 @@ public class ComplexSelector {
      * @return whether element matches this (not relative) selector.
      */
     public boolean matches(Object element, AttributeResolver attRes, TreeResolver treeRes) {
-        return matchesAt(compounds.size() - 1, element, null, attRes, treeRes);
+        if (!backtracks) {
+            return matchesAt(null, compounds.size() - 1, element, null, attRes, treeRes);
+        }
+        MatchMemo memo = MatchMemo.begin();
+        try {
+            return matchesAt(memo, compounds.size() - 1, element, null, attRes, treeRes);
+        } finally {
+            memo.end();
+        }
     }
 
     /**
@@ -62,64 +100,75 @@ public class ComplexSelector {
         if (!(anchor instanceof Node)) {
             return false;
         }
+        // The results depend on the anchor, and no later match asks about the same
+        // anchor again (the selector the :has() is in keeps its result), so they are
+        // kept for this match only: in the memo of the document they added up to the
+        // number of anchors times the elements each looked at. Selectors nested in
+        // the compounds still use the memo of the match in progress.
+        MatchMemo memo = backtracks ? new MatchMemo() : null;
         if (relativeCombinator == DESCENDANT || relativeCombinator == CHILD) {
-            return anyInSubtree(((Node) anchor).getFirstChild(), anchor, attRes, treeRes);
+            return anyInSubtree(memo, ((Node) anchor).getFirstChild(), anchor, attRes, treeRes);
         }
         for (Node sibling = ((Node) anchor).getNextSibling(); sibling != null; sibling = sibling.getNextSibling()) {
-            if (matchesInSubtree(sibling, anchor, attRes, treeRes)) {
+            if (matchesInSubtree(memo, sibling, anchor, attRes, treeRes)) {
                 return true;
             }
         }
         return false;
     }
 
-    private boolean anyInSubtree(Node first, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
+    private boolean anyInSubtree(MatchMemo memo, Node first, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
         for (Node n = first; n != null; n = n.getNextSibling()) {
-            if (matchesInSubtree(n, anchor, attRes, treeRes)) {
+            if (matchesInSubtree(memo, n, anchor, attRes, treeRes)) {
                 return true;
             }
         }
         return false;
     }
 
-    private boolean matchesInSubtree(Node node, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
+    private boolean matchesInSubtree(MatchMemo memo, Node node, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
         if (node.getNodeType() != Node.ELEMENT_NODE) {
             return false;
         }
-        if (matchesAt(compounds.size() - 1, node, anchor, attRes, treeRes)) {
+        if (matchesAt(memo, compounds.size() - 1, node, anchor, attRes, treeRes)) {
             return true;
         }
-        return anyInSubtree(node.getFirstChild(), anchor, attRes, treeRes);
+        return anyInSubtree(memo, node.getFirstChild(), anchor, attRes, treeRes);
     }
 
     /**
-     * Whether element matches compound index and everything left of it. For a
-     * relative selector, anchor is the element the leftmost compound must be in
-     * relation to.
+     * Whether element matches compound index and everything left of it, kept in
+     * the memo if there is one. For a relative selector, anchor is the element
+     * the leftmost compound must be in relation to.
      */
-    private boolean matchesAt(int index, Object element, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
+    private boolean matchesAt(MatchMemo memo, int index, Object element, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
+        if (memo == null) {
+            return matchesAtUncached(null, index, element, anchor, attRes, treeRes);
+        }
+        return memo.matches(this, index, element, anchor,
+                e -> matchesAtUncached(memo, index, e, anchor, attRes, treeRes));
+    }
+
+    private boolean matchesAtUncached(MatchMemo memo, int index, Object element, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
         if (!compounds.get(index).matches(element, attRes, treeRes)) {
             return false;
         }
 
         if (index == 0) {
-            return anchor == null || related(relativeCombinator, element, treeRes,
+            return anchor == null || related(memo, index, relativeCombinator, element, anchor, treeRes,
                     candidate -> candidate == anchor);
         }
 
-        return related(combinators.get(index - 1), element, treeRes,
-                candidate -> matchesAt(index - 1, candidate, anchor, attRes, treeRes));
-    }
-
-    private interface Test {
-        boolean test(Object candidate);
+        return related(memo, index, combinators.get(index - 1), element, anchor, treeRes,
+                candidate -> matchesAt(memo, index - 1, candidate, anchor, attRes, treeRes));
     }
 
     /**
      * @return whether an element in the relation the combinator names to element (its
      * parent, an ancestor, its previous sibling, a previous sibling) passes the test.
      */
-    private static boolean related(int combinator, Object element, TreeResolver treeRes, Test test) {
+    private boolean related(MatchMemo memo, int index, int combinator, Object element, Object anchor,
+                            TreeResolver treeRes, MatchMemo.Test test) {
         switch (combinator) {
         case CHILD: {
             Object parent = treeRes.getParentElement(element);
@@ -130,6 +179,9 @@ public class ComplexSelector {
             return sibling != null && test.test(sibling);
         }
         case SUBSEQUENT_SIBLING:
+            if (memo != null) {
+                return memo.exists(this, index, element, anchor, treeRes::getPreviousSiblingElement, test);
+            }
             for (Object s = treeRes.getPreviousSiblingElement(element); s != null; s = treeRes.getPreviousSiblingElement(s)) {
                 if (test.test(s)) {
                     return true;
@@ -137,6 +189,9 @@ public class ComplexSelector {
             }
             return false;
         default:
+            if (memo != null) {
+                return memo.exists(this, index, element, anchor, treeRes::getParentElement, test);
+            }
             for (Object p = treeRes.getParentElement(element); p != null; p = treeRes.getParentElement(p)) {
                 if (test.test(p)) {
                     return true;

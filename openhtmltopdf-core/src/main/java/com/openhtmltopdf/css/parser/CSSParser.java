@@ -78,6 +78,19 @@ public class CSSParser {
     private Map<String, String> _namespaces = new HashMap<>();
     private boolean _supportCMYKColors;
 
+    /**
+     * How deep functions, parentheses, factors of a product, selector functions and
+     * the compound selectors of a selector may nest. Parsing and matching recurse
+     * per level; 64 is far beyond real style sheets and well within a default stack.
+     */
+    private static final int MAX_NESTING = 64;
+
+    /** The current nesting, see {@link #MAX_NESTING}. */
+    private int _nesting;
+
+    /** Whether the argument of a :has() is being parsed. */
+    private boolean _inHas;
+
     public CSSParser(CSSErrorHandler errorHandler) {
         _lexer = new Lexer(new StringReader(""));
         _errorHandler = errorHandler;
@@ -351,12 +364,21 @@ public class CSSParser {
                 return true;
             } else if (t == Token.TK_LBRACE && names.size() <= 1) {
                 String outer = _layer;
-                _layer = qualifyLayer(outer, names.isEmpty() ? anonymousLayerName() : names.get(0), t);
+                String qualified = qualifyLayer(outer, names.isEmpty() ? anonymousLayerName() : names.get(0), t);
+                // Each nested block recurses; the layer name limit may be raised.
+                try {
+                    enterNesting();
+                } catch (CSSParseException e) {
+                    save(t);
+                    throw e;
+                }
+                _layer = qualified;
                 stylesheet.addContent(new LayerStatement(Collections.singletonList(_layer)));
                 try {
                     layerBlockContents(stylesheet);
                 } finally {
                     _layer = outer;
+                    leaveNesting(1);
                 }
                 return false;
             } else {
@@ -1048,33 +1070,41 @@ public class CSSParser {
         List<Selector> selectors = new ArrayList<>();
         List<Token> combinators = new ArrayList<>();
         selectors.add(simple_selector(ruleset));
-        LOOP:
-        while (true) {
-            Token t = nextWithSave();
-            switch (isTilde(t) ? Token.PLUS : t.getType()) {
-                case Token.PLUS:
-                case Token.GREATER:
-                case Token.S:
-                    combinators.add(combinator());
-                    t = nextWithSave();
-                    switch (t.getType()) {
-                        case Token.IDENT:
-                        case Token.ASTERISK:
-                        case Token.HASH:
-                        case Token.PERIOD:
-                        case Token.LBRACKET:
-                        case Token.COLON:
-                            selectors.add(simple_selector(ruleset));
-                            break;
-                        default:
-                            throw new CSSParseException(t, new Token[]{Token.TK_IDENT,
-                                    Token.TK_ASTERISK, Token.TK_HASH, Token.TK_PERIOD,
-                                    Token.TK_LBRACKET, Token.TK_COLON}, getCurrentLine());
-                    }
-                    break;
-                default:
-                    break LOOP;
+        int entered = 0;
+        try {
+            LOOP:
+            while (true) {
+                Token t = nextWithSave();
+                switch (isTilde(t) ? Token.PLUS : t.getType()) {
+                    case Token.PLUS:
+                    case Token.GREATER:
+                    case Token.S:
+                        combinators.add(combinator());
+                        t = nextWithSave();
+                        switch (t.getType()) {
+                            case Token.IDENT:
+                            case Token.ASTERISK:
+                            case Token.HASH:
+                            case Token.PERIOD:
+                            case Token.LBRACKET:
+                            case Token.COLON:
+                                // The chain of compounds is walked recursively.
+                                enterNesting();
+                                entered++;
+                                selectors.add(simple_selector(ruleset));
+                                break;
+                            default:
+                                throw new CSSParseException(t, new Token[]{Token.TK_IDENT,
+                                        Token.TK_ASTERISK, Token.TK_HASH, Token.TK_PERIOD,
+                                        Token.TK_LBRACKET, Token.TK_COLON}, getCurrentLine());
+                        }
+                        break;
+                    default:
+                        break LOOP;
+                }
             }
+        } finally {
+            leaveNesting(entered);
         }
         ruleset.addFSSelector(mergeSimpleSelectors(selectors, combinators));
     }
@@ -1119,32 +1149,40 @@ public class CSSParser {
         List<Integer> combinators = new ArrayList<>();
         compounds.add(simple_selector(ruleset));
 
-        while (true) {
-            Token t = nextWithSave();
-            int c;
-            if (t == Token.TK_S) {
-                next();
-                t = nextWithSave();
-                if (t == Token.TK_COMMA || t == Token.TK_RPAREN) {
-                    break;
-                }
-                c = combinatorType(t);
-                if (c >= 0) {
+        int entered = 0;
+        try {
+            while (true) {
+                Token t = nextWithSave();
+                int c;
+                if (t == Token.TK_S) {
+                    next();
+                    t = nextWithSave();
+                    if (t == Token.TK_COMMA || t == Token.TK_RPAREN) {
+                        break;
+                    }
+                    c = combinatorType(t);
+                    if (c >= 0) {
+                        next();
+                        skip_whitespace();
+                    } else {
+                        c = ComplexSelector.DESCENDANT;
+                    }
+                } else {
+                    c = combinatorType(t);
+                    if (c < 0) {
+                        break;
+                    }
                     next();
                     skip_whitespace();
-                } else {
-                    c = ComplexSelector.DESCENDANT;
                 }
-            } else {
-                c = combinatorType(t);
-                if (c < 0) {
-                    break;
-                }
-                next();
-                skip_whitespace();
+                combinators.add(c);
+                // Matching recurses from compound to compound.
+                enterNesting();
+                entered++;
+                compounds.add(simple_selector(ruleset));
             }
-            combinators.add(c);
-            compounds.add(simple_selector(ruleset));
+        } finally {
+            leaveNesting(entered);
         }
 
         return new ComplexSelector(compounds, combinators, leading);
@@ -1524,6 +1562,15 @@ public class CSSParser {
     }
 
     private void addPseudoClassOrElementFunction(Token t, Selector selector) throws IOException {
+        enterNesting();
+        try {
+            pseudoFunction(t, selector);
+        } finally {
+            leaveNesting(1);
+        }
+    }
+
+    private void pseudoFunction(Token t, Selector selector) throws IOException {
         String f = getTokenValue(t);
         f = f.substring(0, f.length() - 1);
 
@@ -1544,7 +1591,18 @@ public class CSSParser {
             selector.addSelectorListCondition(f.equals("matches") ? "is" : f, selectors);
             t = next();
         } else if (f.equals("has")) {
-            List<ComplexSelector> selectors = complexSelectorList(selector.getRuleset(), true);
+            if (_inHas) {
+                // Selectors Level 4: :has() is not valid within :has(); a nested one
+                // also searched a subtree per element of the subtree.
+                throw new CSSParseException(":has() is not allowed within :has()", getCurrentLine());
+            }
+            List<ComplexSelector> selectors;
+            _inHas = true;
+            try {
+                selectors = complexSelectorList(selector.getRuleset(), true);
+            } finally {
+                _inHas = false;
+            }
             selector.addHasCondition(selectors);
             t = next();
         } else if (f.equals("nth-child")) {
@@ -2132,55 +2190,67 @@ public class CSSParser {
 //    : FUNCTION S* expr ')' S*
 //    ;
     private PropertyValue function() throws IOException {
-        //System.out.println("function()");
-        PropertyValue result = null;
         Token t = next();
         if (t == Token.TK_FUNCTION) {
-            String f = getTokenValue(t);
-            skip_whitespace();
-
-            if (CalcExpression.isMathFunction(f)) {
-                // Parsed with its own grammar, up to and including the closing parenthesis.
-                result = mathFunction(f);
-                skip_whitespace();
-                return result;
+            enterNesting();
+            try {
+                return functionBody(getTokenValue(t));
+            } finally {
+                leaveNesting(1);
             }
-
-            List<PropertyValue> params = expr(false);
-            t = next();
-            if (t != Token.TK_RPAREN) {
-                save(t);
-                throw new CSSParseException(t, Token.TK_RPAREN, getCurrentLine());
-            }
-
-            if (CSSValueText.containsVarFunction(params)) {
-                // A parameter references a custom property, so the function
-                // cannot be evaluated yet. Keep it as a generic function; the
-                // whole declaration becomes pending and is re-parsed (and then
-                // evaluated here) once the var() references are substituted.
-                result = new PropertyValue(new FSFunction(f.substring(0, f.length() - 1), params));
-            } else if (f.equals("rgb(") || f.equals("rgba(")) {
-                result = new PropertyValue(createRGBColorFromFunction(params));
-            } else if (f.equals("hsl(") || f.equals("hsla(")) {
-                result = new PropertyValue(createRGBColorFromHSLFunction(params));
-            } else if (f.equalsIgnoreCase("color-mix(")) {
-                result = new PropertyValue(ColorMix.mix(params, getCurrentLine()));
-            } else if (f.equals("cmyk(")) {
-                if (!isSupportCMYKColors()) {
-                    throw new CSSParseException(
-                            "The current output device does not support CMYK colors", getCurrentLine());
-                }
-                //in accordance to http://www.w3.org/TR/css3-gcpm/#cmyk-colors
-                result = new PropertyValue(createCMYKColorFromFunction(params));
-            } else {
-                result = new PropertyValue(new FSFunction(f.substring(0, f.length() - 1), params));
-            }
-
-            skip_whitespace();
         } else {
             save(t);
             throw new CSSParseException(t, Token.TK_FUNCTION, getCurrentLine());
         }
+    }
+
+    /**
+     * The arguments and closing parenthesis of the function f, the function token
+     * itself already read.
+     */
+    private PropertyValue functionBody(String f) throws IOException {
+        PropertyValue result;
+        Token t;
+        skip_whitespace();
+
+        if (CalcExpression.isMathFunction(f)) {
+            // Parsed with its own grammar, up to and including the closing parenthesis.
+            result = mathFunction(f);
+            skip_whitespace();
+            return result;
+        }
+
+        List<PropertyValue> params = expr(false);
+        t = next();
+        if (t != Token.TK_RPAREN) {
+            save(t);
+            throw new CSSParseException(t, Token.TK_RPAREN, getCurrentLine());
+        }
+
+        if (CSSValueText.containsVarFunction(params)) {
+            // A parameter references a custom property, so the function
+            // cannot be evaluated yet. Keep it as a generic function; the
+            // whole declaration becomes pending and is re-parsed (and then
+            // evaluated here) once the var() references are substituted.
+            result = new PropertyValue(new FSFunction(f.substring(0, f.length() - 1), params));
+        } else if (f.equals("rgb(") || f.equals("rgba(")) {
+            result = new PropertyValue(createRGBColorFromFunction(params));
+        } else if (f.equals("hsl(") || f.equals("hsla(")) {
+            result = new PropertyValue(createRGBColorFromHSLFunction(params));
+        } else if (f.equalsIgnoreCase("color-mix(")) {
+            result = new PropertyValue(ColorMix.mix(params, getCurrentLine()));
+        } else if (f.equals("cmyk(")) {
+            if (!isSupportCMYKColors()) {
+                throw new CSSParseException(
+                        "The current output device does not support CMYK colors", getCurrentLine());
+            }
+            //in accordance to http://www.w3.org/TR/css3-gcpm/#cmyk-colors
+            result = new PropertyValue(createCMYKColorFromFunction(params));
+        } else {
+            result = new PropertyValue(new FSFunction(f.substring(0, f.length() - 1), params));
+        }
+
+        skip_whitespace();
 
         return result;
     }
@@ -2247,14 +2317,22 @@ public class CSSParser {
     private CalcExpression mathProduct() throws IOException {
         CalcExpression left = mathValue();
 
-        while (true) {
-            Token t = nextWithSave();
-            if (t != Token.TK_ASTERISK && t != Token.TK_VIRGULE) {
-                break;
+        int entered = 0;
+        try {
+            while (true) {
+                Token t = nextWithSave();
+                if (t != Token.TK_ASTERISK && t != Token.TK_VIRGULE) {
+                    break;
+                }
+                next();
+                skip_whitespace();
+                // A product is a left-leaning tree, one level deeper per factor.
+                enterNesting();
+                entered++;
+                left = new CalcExpression.Product(left, mathValue(), t == Token.TK_VIRGULE);
             }
-            next();
-            skip_whitespace();
-            left = new CalcExpression.Product(left, mathValue(), t == Token.TK_VIRGULE);
+        } finally {
+            leaveNesting(entered);
         }
 
         return left;
@@ -2265,7 +2343,13 @@ public class CSSParser {
         if (t.getType() == Token.OTHER && "(".equals(getTokenValue(t))) {
             next();
             skip_whitespace();
-            CalcExpression inner = mathSum();
+            CalcExpression inner;
+            enterNesting();
+            try {
+                inner = mathSum();
+            } finally {
+                leaveNesting(1);
+            }
             Token close = next();
             if (close != Token.TK_RPAREN) {
                 save(close);
@@ -2582,6 +2666,22 @@ public class CSSParser {
         return result;
     }
 
+    /**
+     * Enters one level of nesting; the caller leaves it with {@link #leaveNesting}
+     * in a finally block. Past {@link #MAX_NESTING} the declaration or rule is
+     * dropped.
+     */
+    private void enterNesting() {
+        if (_nesting >= MAX_NESTING) {
+            throw new CSSParseException("Nested deeper than " + MAX_NESTING + " levels", getCurrentLine());
+        }
+        _nesting++;
+    }
+
+    private void leaveNesting(int levels) {
+        _nesting -= levels;
+    }
+
     private void error(CSSParseException e, String what, boolean rethrowEOF) {
         if (!e.isCallerNotified()) {
             String message = e.getMessage() + " Skipping " + what + ".";
@@ -2632,6 +2732,8 @@ public class CSSParser {
 
     public void reset(Reader r) {
         _saved = null;
+        _nesting = 0;
+        _inHas = false;
         _namespaces.clear();
         _lexer.yyreset(r);
         _lexer.setyyline(0);

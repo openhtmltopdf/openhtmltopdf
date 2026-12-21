@@ -159,7 +159,9 @@ public class TestSupport {
 
         @Override
         public boolean isLogLevelEnabled(Diagnostic diagnostic) {
-            return true;
+            // This logger stays installed after its visual test, so later tests in the
+            // same JVM log into its builder too: FINE and below could fill it up.
+            return diagnostic.getLevel().intValue() >= Level.INFO.intValue();
         }
 
         @Override

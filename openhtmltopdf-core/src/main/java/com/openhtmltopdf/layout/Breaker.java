@@ -181,10 +181,10 @@ public class Breaker {
             whitespace == IdentValue.PRE_WRAP ||
             whitespace == IdentValue.BREAK_SPACES ||
             whitespace == IdentValue.PRE_LINE) {
-            int n = context.getStartSubstring().indexOf(WhitespaceStripper.EOL);
+            int n = context.indexOfLineFeedFromStart();
             if (n > -1) {
                 context.setEnd(context.getStart() + n + 1);
-                context.setWidth(Breaker.getTextWidthWithSpacing(c, font, context.getCalculatedSubstring(), spacing, context.getTextDirection()));
+                context.setWidth(widthToLineFeed(c, font, context, n, spacing, avail));
                 context.setNeedsNewLine(true);
                 context.setEndsOnNL(true);
                 bareNewline = n == 0;
@@ -227,8 +227,11 @@ public class Breaker {
                 // A part after the first one on this line is drawn in one string with
                 // the parts before it, so the pair across the join is kerned.
                 // Measured on this line only, so it never reaches into the previous one.
+                // Only the characters around the join are looked at: copying the
+                // rest of the text for each part made a long word quadratic.
                 int join = partStart > originalStart ?
-                        kerning.at(context.getMaster().substring(originalStart), partStart - originalStart) : 0;
+                        kerning.at(context.getMaster().substring(originalStart,
+                                Math.min(context.getMaster().length(), partStart + 2)), partStart - originalStart) : 0;
 
                 result = doBreakText(c, context, avail - join, style, tryToBreakAnywhere);
 
@@ -359,12 +362,124 @@ public class Breaker {
             ToIntFunction<String> measurer = (str) ->
                    c.getTextRenderer().getWidth(c.getFontContext(), font, str, context.getTextDirection());
 
-            String currentString = context.getStartSubstring();
-            FSTextBreaker lineIterator = STANDARD_LINE_BREAKER.getBreaker(currentString, c.getSharedContext());
-            FSTextBreaker charIterator = STANDARD_CHARACTER_BREAKER.getBreaker(currentString, c.getSharedContext());
+            PairKerning kerning = pairKerning(c, font, context.getTextDirection());
+            LineBreakContext before = null;
 
-            return doBreakCharacters(currentString, lineIterator, charIterator, context, avail, spacing, measurer,
-                    pairKerning(c, font, context.getTextDirection()));
+            // Break only the start of the rest of the text, as one line never takes much
+            // of a long word: building the breakers over all of it for every line made
+            // such a word quadratic. See breaksWithinWindow.
+            for (int size = BREAK_WINDOW; ; size = size > Integer.MAX_VALUE / 2 ? Integer.MAX_VALUE : size * 2) {
+                String currentString = window(context, size);
+                boolean whole = currentString.length() == context.getRemainingLength();
+                FSTextBreaker lineIterator = STANDARD_LINE_BREAKER.getBreaker(currentString, c.getSharedContext());
+                TrackingTextBreaker charIterator = new TrackingTextBreaker(
+                        STANDARD_CHARACTER_BREAKER.getBreaker(currentString, c.getSharedContext()), currentString);
+
+                if (!whole && before == null) {
+                    before = new LineBreakContext();
+                    before.copyBreakResult(context);
+                }
+
+                LineBreakResult result = doBreakCharacters(
+                        currentString, lineIterator, charIterator, context, avail, spacing, measurer, kerning);
+
+                // Only the characters looked at count: no word break within the window
+                // means none before its end, whatever follows it.
+                if (whole || breaksWithinWindow(context, currentString, charIterator)) {
+                    return result;
+                }
+                context.copyBreakResult(before);
+            }
+        }
+    }
+
+    /**
+     * The number of characters broken at first (see {@link #window}). Lines are
+     * much shorter; a longer one breaks the text again with twice as many.
+     */
+    private static final int BREAK_WINDOW = 512;
+
+    /**
+     * The width of the text from the start to the line feed n characters on, or,
+     * when that is long, of a part of it already more than twice avail: the text
+     * is then too wide anyway, and measuring all of it for every line of a long
+     * paragraph took time with the square of its length. Parts are measured
+     * only without negative spacing, so that more text is never narrower.
+     */
+    private static int widthToLineFeed(
+            LayoutContext c, FSFont font, LineBreakContext context, int n, TextSpacing spacing, int avail) {
+        String master = context.getMaster();
+        int start = context.getStart();
+        if (n > BREAK_WINDOW && avail >= 0 && spacing.getLetterSpacing() >= 0 && spacing.getWordSpacing() >= 0) {
+            for (int size = BREAK_WINDOW; size < n; size = size > n / 2 ? n : size * 2) {
+                int end = start + size;
+                if (Character.isHighSurrogate(master.charAt(end - 1))) {
+                    end--;
+                }
+                int width = getTextWidthWithSpacing(
+                        c, font, master.substring(start, end), spacing, context.getTextDirection());
+                if (width / 2 > avail) {
+                    return width;
+                }
+            }
+        }
+        return getTextWidthWithSpacing(c, font, context.getCalculatedSubstring(), spacing, context.getTextDirection());
+    }
+
+    /**
+     * A break iterator may look a few characters ahead, so positions this close
+     * to the end of a window may differ from those in the whole text.
+     */
+    private static final int BREAK_WINDOW_MARGIN = 32;
+
+    /**
+     * The rest of the text from the start, at most <code>size</code> characters of it.
+     */
+    private static String window(LineBreakContext context, int size) {
+        int start = context.getStart();
+        int end = context.getRemainingLength() <= size ? context.getLast() : start + size;
+        return context.getMaster().substring(start, end);
+    }
+
+    /**
+     * Whether breaking a window of the text gave what breaking all of it would
+     * give: the result ends, and the breaker looked, well before the window's end.
+     */
+    private static boolean breaksWithinWindow(
+            LineBreakContext context, String window, TrackingTextBreaker breaker) {
+        int limit = window.length() - BREAK_WINDOW_MARGIN;
+        return context.getEnd() - context.getStart() < limit && breaker.furthest < limit;
+    }
+
+    /**
+     * Remembers the furthest position a break iterator returned, the end of the
+     * text once it returned {@link java.text.BreakIterator#DONE}.
+     */
+    static final class TrackingTextBreaker implements FSTextBreaker {
+        private final FSTextBreaker delegate;
+        private final int length;
+        int furthest;
+
+        TrackingTextBreaker(FSTextBreaker delegate, String text) {
+            this.delegate = delegate;
+            this.length = text.length();
+        }
+
+        @Override
+        public int next() {
+            int next = delegate.next();
+            furthest = Math.max(furthest, next < 0 ? length : next);
+            return next;
+        }
+
+        @Override
+        public void setText(String newText) {
+            delegate.setText(newText);
+        }
+
+        /** Notes that the text was used up to its end, without the iterator. */
+        void reachedEnd() {
+            furthest = length;
         }
     }
 
@@ -605,13 +720,7 @@ public class Breaker {
         ToIntFunction<String> measurer = (str) ->
                c.getTextRenderer().getWidth(c.getFontContext(), font, str, context.getTextDirection());
 
-        String currentString = context.getStartSubstring();
-        FSTextBreaker lineIterator = lineBreaker.getBreaker(currentString, c.getSharedContext());
-
         IdentValue whitespace = style.getWhitespace();
-        if (whitespace == IdentValue.BREAK_SPACES) {
-            lineIterator = new BreakSpacesTextBreaker(lineIterator, currentString);
-        }
 
         // Spaces hang only where LineBox.trimTrailingSpace trims them from the end of
         // a line, or, as pre-wrap keeps them, lets them hang there. Under break-spaces
@@ -619,8 +728,34 @@ public class Breaker {
         boolean hangTrailingWhitespace = whitespace == IdentValue.NORMAL || whitespace == IdentValue.NOWRAP ||
                 whitespace == IdentValue.PRE_LINE || whitespace == IdentValue.PRE_WRAP;
 
-        LineBreakResult result = doBreakTextWords(currentString, context, avail, lineIterator, spacing, measurer,
-                pairKerning(c, font, context.getTextDirection()), hangTrailingWhitespace);
+        PairKerning kerning = pairKerning(c, font, context.getTextDirection());
+        LineBreakContext before = null;
+        LineBreakResult result;
+
+        // As in character breaking, break only the start of the rest of the text,
+        // rather than copying and breaking all of it for every line.
+        for (int size = BREAK_WINDOW; ; size = size > Integer.MAX_VALUE / 2 ? Integer.MAX_VALUE : size * 2) {
+            String currentString = window(context, size);
+            boolean whole = currentString.length() == context.getRemainingLength();
+            FSTextBreaker lineIterator = lineBreaker.getBreaker(currentString, c.getSharedContext());
+            if (whitespace == IdentValue.BREAK_SPACES) {
+                lineIterator = new BreakSpacesTextBreaker(lineIterator, currentString);
+            }
+            TrackingTextBreaker tracking = new TrackingTextBreaker(lineIterator, currentString);
+
+            if (!whole && before == null) {
+                before = new LineBreakContext();
+                before.copyBreakResult(context);
+            }
+
+            result = doBreakTextWords(currentString, context, avail, tracking, spacing, measurer,
+                    kerning, hangTrailingWhitespace);
+
+            if (whole || breaksWithinWindow(context, currentString, tracking)) {
+                break;
+            }
+            context.copyBreakResult(before);
+        }
 
         if (whitespace == IdentValue.BREAK_SPACES && !context.isEndsOnSoftHyphen() &&
             (result == LineBreakResult.WORD_BREAKING_FINISHED || result == LineBreakResult.WORD_BREAKING_NEED_NEW_LINE)) {
@@ -729,6 +864,11 @@ public class Breaker {
         }
         
         if (current.fitLength() <= avail) {
+            if (iterator instanceof TrackingTextBreaker) {
+                // The last bit runs to the end of the text, which may be only that of
+                // a window of it.
+                ((TrackingTextBreaker) iterator).reachedEnd();
+            }
             // Try for the last bit too!
             lastWrap = current.left;
             current.copyTo(prev);

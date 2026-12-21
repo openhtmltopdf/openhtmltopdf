@@ -300,6 +300,7 @@ public class TableBox extends BlockBox {
 
     @Override
     public void layout(LayoutContext c) {
+        // Counted for the retry budget and the box depth limit by super.layout in layoutTable.
         boolean pushedLayer = checkPushLayer(c, getStyle());
 
         checkPushBfc(c);
@@ -394,8 +395,13 @@ public class TableBox extends BlockBox {
     @Override
     protected void layoutChildren(LayoutContext c, int contentStart) {
         ensureChildren(c);
-        // If we have a running footer, we need its dimensions right away
-        boolean running = c.isPrint() && getStyle().isPaginateTable();
+        // If we have a running footer, we need its dimensions right away. Not while an
+        // enclosing table only measures its own header or footer: this layout is thrown
+        // away, and measuring at every level of nesting doubles the layouts per level.
+        // A measurement counts against the run's retry budget, as it lays out the header
+        // or footer an extra time.
+        boolean running = c.isPrint() && getStyle().isPaginateTable() && !c.isMeasuringRunningSection() &&
+                (!hasHeaderOrFooter() || c.takeLayoutRetry());
         if (running) {
             int headerHeight = layoutRunningHeader(c);
             int footerHeight = layoutRunningFooter(c);
@@ -470,26 +476,40 @@ public class TableBox extends BlockBox {
         }
     }
 
+    private boolean hasHeaderOrFooter() {
+        if (getChildCount() == 0) {
+            return false;
+        }
+        TableSectionBox first = (TableSectionBox) getChild(0);
+        TableSectionBox last = (TableSectionBox) getChild(getChildCount() - 1);
+        return first.isHeader() || last.isFooter();
+    }
+
     private int layoutRunningHeader(LayoutContext c) {
         int result = 0;
         if (getChildCount() > 0) {
             TableSectionBox section = (TableSectionBox)getChild(0);
             if (section.isHeader()) {
                 c.setNoPageBreak(c.getNoPageBreak() + 1);
+                c.setMeasuringRunningSection(true);
+                try {
+                    section.initContainingLayer(c);
+                    section.layout(c);
 
-                section.initContainingLayer(c);
-                section.layout(c);
+                    c.setMeasuringRunningSection(false);
 
-                // Reserve the FULL header height (including any row hidden on the
-                // first fragment) at continuation-page tops, even though the
-                // header's flow height on the first page may be smaller.
-                c.setExtraSpaceTop(c.getExtraSpaceTop() + section.getReservedHeight());
+                    // Reserve the FULL header height (including any row hidden on the
+                    // first fragment) at continuation-page tops, even though the
+                    // header's flow height on the first page may be smaller.
+                    c.setExtraSpaceTop(c.getExtraSpaceTop() + section.getReservedHeight());
 
-                result = section.getReservedHeight();
+                    result = section.getReservedHeight();
 
-                section.reset(c);
-
-                c.setNoPageBreak(c.getNoPageBreak() - 1);
+                    section.reset(c);
+                } finally {
+                    c.setMeasuringRunningSection(false);
+                    c.setNoPageBreak(c.getNoPageBreak() - 1);
+                }
             }
         }
 
@@ -502,19 +522,24 @@ public class TableBox extends BlockBox {
             TableSectionBox section = (TableSectionBox)getChild(getChildCount()-1);
             if (section.isFooter()) {
                 c.setNoPageBreak(c.getNoPageBreak() + 1);
+                c.setMeasuringRunningSection(true);
+                try {
+                    section.initContainingLayer(c);
+                    section.layout(c);
 
-                section.initContainingLayer(c);
-                section.layout(c);
+                    c.setMeasuringRunningSection(false);
 
-                c.setExtraSpaceBottom(c.getExtraSpaceBottom() +
-                        section.getHeight() +
-                        getStyle().getBorderVSpacing(c));
+                    c.setExtraSpaceBottom(c.getExtraSpaceBottom() +
+                            section.getHeight() +
+                            getStyle().getBorderVSpacing(c));
 
-                result = section.getHeight();
+                    result = section.getHeight();
 
-                section.reset(c);
-
-                c.setNoPageBreak(c.getNoPageBreak() - 1);
+                    section.reset(c);
+                } finally {
+                    c.setMeasuringRunningSection(false);
+                    c.setNoPageBreak(c.getNoPageBreak() - 1);
+                }
             }
         }
         return result;

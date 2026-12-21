@@ -5,9 +5,12 @@ import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 
 import org.w3c.dom.Element;
 
@@ -27,6 +30,8 @@ import com.openhtmltopdf.render.LineBox;
 import com.openhtmltopdf.render.PageBox;
 import com.openhtmltopdf.render.RenderingContext;
 import com.openhtmltopdf.render.OperatorSetClip;
+import com.openhtmltopdf.util.LimitExceededException;
+import com.openhtmltopdf.util.ThreadCtx;
 
 public class PagedBoxCollector {
 
@@ -37,17 +42,17 @@ public class PagedBoxCollector {
 		private List<DisplayListItem> _replaceds = null;
 		private List<DisplayListItem> _listItems = null;
 		private List<BlockBox> _floats = null;
-		private List<PageResult> _shadowPages = null;
+		private TreeMap<Integer, PageResult> _shadowPages = null;
 		private boolean _hasListItems = false;
 		private boolean _hasReplaceds = false;
 		private Rectangle _contentWindowOnDocument = null;
         private Rectangle _firstShadowPageContentWindowOnDocument = null;
 
-        private void addShadowPage(PageResult shadowPage) {
+        private void addShadowPage(int shadowPageNumber, PageResult shadowPage) {
             if (_shadowPages == null) {
-                _shadowPages = new ArrayList<>();
+                _shadowPages = new TreeMap<>();
             }
-            _shadowPages.add(shadowPage);
+            _shadowPages.put(shadowPageNumber, shadowPage);
         }
 		
 		private void addFloat(BlockBox floater) {
@@ -140,12 +145,24 @@ public class PagedBoxCollector {
 			return this._hasListItems ? this._listItems : Collections.<DisplayListItem>emptyList();
 		}
 		
-		public List<PageResult> shadowPages() {
-		    return this._shadowPages == null ? Collections.<PageResult>emptyList() : this._shadowPages;
+		/**
+		 * The shadow pages that boxes were found on, by shadow page number. Shadow pages
+		 * without boxes are left out: a box far to the side would otherwise need all the
+		 * shadow pages before its own, for every layer.
+		 */
+		public NavigableMap<Integer, PageResult> shadowPages() {
+		    return this._shadowPages == null ? Collections.<Integer, PageResult>emptyNavigableMap() : this._shadowPages;
 		}
 		
 		public boolean hasShadowPage(int shadow) {
-		    return this._shadowPages != null && shadow < this._shadowPages.size();
+		    return this._shadowPages != null && this._shadowPages.containsKey(shadow);
+		}
+
+		/**
+		 * @return the shadow page, or null if no boxes were found on it.
+		 */
+		public PageResult getShadowPage(int shadow) {
+		    return this._shadowPages == null ? null : this._shadowPages.get(shadow);
 		}
 		
 		private Rectangle getContentWindowOnDocument(PageBox page, CssContext c) {
@@ -252,6 +269,7 @@ public class PagedBoxCollector {
 	private final List<PageBox> pages;
 	private final PageFinder finder;
 	private final int startPage;
+	private int shadowPagesCreated;
 	
 	/**
 	 * A more efficient paged box collector that can only find boxes on pages minPage to
@@ -491,11 +509,16 @@ public class PagedBoxCollector {
      * Inserts shadow pages as needed.
      */
 	private PageResult getOrCreateShadowPage(PageResult basePage, int shadowPageNumber) {
-	    while (shadowPageNumber >= basePage.shadowPages().size()) {
-	        basePage.addShadowPage(new PageResult());
+	    PageResult shadowPage = basePage.getShadowPage(shadowPageNumber);
+	    if (shadowPage == null) {
+	        // Shadow pages are real pages, so they count against the page limit with the base
+	        // pages. The output has all shadow pages up to this one, see DisplayListContainer.
+	        checkPageLimit(pages.size() + Math.max((long) ++shadowPagesCreated, shadowPageNumber + 1L));
+	        shadowPage = new PageResult();
+	        basePage.addShadowPage(shadowPageNumber, shadowPage);
 	    }
 	    
-	    return basePage.shadowPages().get(shadowPageNumber);
+	    return shadowPage;
 	}
 	
 	/**
@@ -590,8 +613,31 @@ public class PagedBoxCollector {
             int minX = (int) (ctm == null ? bounds.getMinX() : getMinX(corners));
             maxShadowPages = Math.min(basePageBox.getMaxInsertedPages(), basePageBox.getMaxShadowPagesForXPos(c, minX));
         }
-        
-        for (int i = 0; i < maxShadowPages; i++) {
+
+        // Only the shadow pages that the box can reach are tested: those between its left
+        // and right edge, as far as it is not clipped away, and none at all if it is above
+        // or below the page. Testing from the first shadow page on cost a page per page
+        // width for every box far to the side, without making a page that counts against
+        // the page limit when the box is clipped.
+        Rectangle reach = bounds;
+        if (addToMethod.boundsBox() == AddToShadowPage.AGGREGATE_BOX && container.getPaintingInfo() != null) {
+            reach = reach.union(container.getPaintingInfo().getAggregateBounds());
+        }
+        Rectangle2D reachOnDocument = ctm == null ? reach : ctm.createTransformedShape(reach).getBounds2D();
+        Area overflowClip = container.getAbsoluteClipBox(c);
+        if (overflowClip != null) {
+            reachOnDocument = reachOnDocument.createIntersection(overflowClip.getBounds2D());
+        }
+
+        Rectangle window = pageResult.getShadowWindowOnDocument(basePageBox, c, 0);
+        if (reachOnDocument.getWidth() < 0 || reachOnDocument.getHeight() < 0 ||
+            reachOnDocument.getMaxY() < window.getMinY() || reachOnDocument.getMinY() > window.getMaxY()) {
+            return;
+        }
+
+        int[] range = shadowPageRange(c, basePageBox, reachOnDocument.getMinX(), reachOnDocument.getMaxX());
+
+        for (int i = range[0]; i < Math.min(maxShadowPages, range[1]); i++) {
             Rectangle shadowPageClip = pageResult.getShadowWindowOnDocument(basePageBox, c, i);
             
             boolean intersects = addToMethod.boundsBox() == AddToShadowPage.AGGREGATE_BOX ? 
@@ -606,6 +652,21 @@ public class PagedBoxCollector {
                 }
             }
         }
+    }
+
+    /**
+     * The shadow pages of a base page that something between minX and maxX (document
+     * coordinates) may reach, from (inclusive) and to (exclusive), with a page to spare
+     * on either side for rounding. Not limited by the most pages to insert.
+     */
+    private static int[] shadowPageRange(CssContext c, PageBox basePageBox, double minX, double maxX) {
+        // Shadow page n holds the x positions for which getMaxShadowPagesForXPos is n + 1,
+        // for either direction; casts to int saturate for far out positions.
+        int atMinX = basePageBox.getMaxShadowPagesForXPos(c, (int) Math.floor(minX));
+        int atMaxX = basePageBox.getMaxShadowPagesForXPos(c, (int) Math.ceil(maxX));
+        int from = Math.max(0, Math.min(atMinX, atMaxX) - 2);
+        int to = (int) Math.min(Integer.MAX_VALUE, Math.max(atMinX, atMaxX) + 1L);
+        return new int[] { from, to };
     }
 
     private void addTableHeaderFooter(CssContext c, Layer layer, Box container, int shadowPageNumber) {
@@ -1150,6 +1211,18 @@ public class PagedBoxCollector {
     
 
     /**
+     * Throws once the document needs more pages, base and shadow pages together,
+     * than RenderLimits.getMaxPageCount() allows.
+     */
+    static void checkPageLimit(long pageCount) {
+        int maxPages = ThreadCtx.limits().getMaxPageCount();
+        if (pageCount > maxPages) {
+            throw new LimitExceededException(
+                    "The document needs more than " + maxPages + " pages, the limit of RenderLimits.getMaxPageCount()");
+        }
+    }
+
+    /**
      * Returns the pages a layer appears on including inserted overflow pages.
      * Takes into account any transform and overflow hidden clipping.
      */
@@ -1167,6 +1240,7 @@ public class PagedBoxCollector {
         int lastPage = finder.findPageAdjusted(c, (int) bounds.getMaxY());
         
         List<PageInfo> result = new ArrayList<>();
+        long shadowPages = 0;
         
         for (int i = firstPage; i <= lastPage; i++) {
             result.add(new PageInfo(i, PageInfo.BASE_PAGE));
@@ -1178,7 +1252,13 @@ public class PagedBoxCollector {
                 int shadowPageCount = Math.max(maxXShadowPage, minXShadowPage);
                 shadowPageCount = Math.min(shadowPageCount, pages.get(i).getMaxInsertedPages());
                 
-                for (int j = 0; j < shadowPageCount; j++) {
+                shadowPages += shadowPageCount;
+                checkPageLimit(pages.size() + shadowPages);
+
+                // Only the shadow pages the layer reaches, not all those before a layer
+                // far to the side, for every layer.
+                int firstShadowPage = shadowPageRange(c, pages.get(i), bounds.getMinX(), bounds.getMaxX())[0];
+                for (int j = firstShadowPage; j < shadowPageCount; j++) {
                     result.add(new PageInfo(i, j));
                 }
             }

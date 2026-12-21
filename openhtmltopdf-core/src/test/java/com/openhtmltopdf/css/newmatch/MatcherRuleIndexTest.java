@@ -436,6 +436,100 @@ public class MatcherRuleIndexTest {
 
     // -------------------------------------------------------------- resolvers
 
+    /**
+     * Selectors that backtrack, matched with the memo, against equivalent ones
+     * matched another way: in :is() against the same top-level selector, nested
+     * :is() against the flat selector, :nth-child(of S) against counting.
+     */
+    @Test
+    public void backtrackingSelectorsAgainstEquivalents() {
+        String[][] pairs = {
+            {":is(div p .a)", "div p .a"},
+            {":is(div .a .b)", "div .a .b"},
+            {":is(div > p .a)", "div > p .a"},
+            {":is(div ~ p ~ .a)", "div ~ p ~ .a"},
+            {":is(div + p ~ .a ~ span)", "div + p ~ .a ~ span"},
+            {":is(.a ~ p + .b ~ span)", ".a ~ p + .b ~ span"},
+            {":is(div .a ~ .b span)", "div .a ~ .b span"},
+            {":is(:is(div p) .a)", "div p .a"},
+            {":is(:is(div ~ p) ~ .a)", "div ~ p ~ .a"},
+            {":is(:is(:is(div .a) p) .b)", "div .a p .b"},
+            {":nth-child(n of :nth-child(n of .a))", ".a"},
+            {":is(div ~ .a)", "div ~ .a"},
+            {":is(div .a)", "div .a"},
+            {"p:is(div ~ p) ~ .a", "div ~ p ~ .a"},
+            {".a:is(div .a) ~ span", "div .a ~ span"},
+        };
+        DocumentBuilder builder;
+        try {
+            builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        Random rnd = new Random(20261221L);
+        for (String[] pair : pairs) {
+            int matched = 0;
+            for (int tree = 0; tree < 30; tree++) {
+                Document doc = builder.newDocument();
+                Element root = doc.createElement("div");
+                doc.appendChild(root);
+                growWide(doc, root, rnd, 0);
+
+                Matcher memoized = matcher(pair[0] + " { letter-spacing: 1px }");
+                Matcher other = matcher(pair[1] + " { letter-spacing: 1px }");
+                NodeList all = doc.getElementsByTagName("*");
+                for (int i = 0; i < all.getLength(); i++) {
+                    Element e = (Element) all.item(i);
+                    String expected = spacing(other, e);
+                    assertEquals(pair[0] + " at " + describe(e), expected, spacing(memoized, e));
+                    if (expected != null) {
+                        matched++;
+                    }
+                }
+            }
+            assertTrue(pair[0] + " never matched", matched > 0);
+        }
+
+        // :nth-child(2n+1 of .a) counted by hand.
+        for (int tree = 0; tree < 30; tree++) {
+            Document doc = builder.newDocument();
+            Element root = doc.createElement("div");
+            doc.appendChild(root);
+            growWide(doc, root, rnd, 0);
+
+            Matcher m = matcher(":nth-child(2n+1 of :is(.a)) { letter-spacing: 1px }");
+            NodeList all = doc.getElementsByTagName("*");
+            for (int i = 0; i < all.getLength(); i++) {
+                Element e = (Element) all.item(i);
+                int position = 0;
+                for (Node n = e; n != null; n = n.getPreviousSibling()) {
+                    if (n instanceof Element && "a".equals(((Element) n).getAttribute("class"))) {
+                        position++;
+                    }
+                }
+                boolean isA = "a".equals(e.getAttribute("class"));
+                String expected = isA && position % 2 == 1 ? "1px" : null;
+                assertEquals(describe(e), expected, spacing(m, e));
+            }
+        }
+    }
+
+    /** Like grow(), with more siblings, for the sibling combinators. */
+    private static void growWide(Document doc, Element parent, Random rnd, int depth) {
+        if (depth >= 4) {
+            return;
+        }
+        int count = rnd.nextInt(6);
+        for (int i = 0; i < count; i++) {
+            Element e = doc.createElement(TAGS[rnd.nextInt(TAGS.length)]);
+            if (rnd.nextDouble() < 0.4) {
+                e.setAttribute("class", CLASSES[rnd.nextInt(CLASSES.length)]);
+            }
+            parent.appendChild(e);
+            growWide(doc, e, rnd, depth + 1);
+        }
+    }
+
     private static final class DomAttributeResolver implements AttributeResolver {
         @Override
         public String getAttributeValue(Object o, String attrName) {

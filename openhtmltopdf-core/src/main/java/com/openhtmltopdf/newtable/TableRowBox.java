@@ -368,7 +368,7 @@ public class TableRowBox extends BlockBox {
                 if (cell.getVerticalAlign() == IdentValue.BASELINE) {
                     int deltaY = lowest - baselines[i];
                     if (deltaY != 0) {
-                        if (c.isPrint() && cell.isPageBreaksChange(c, deltaY)) {
+                        if (c.isPrint() && isMayRelayoutCell(c) && cell.isPageBreaksChange(c, deltaY) && c.takeLayoutRetry()) {
                             relayoutCell(c, cell, deltaY);
                         } else {
                             cell.moveContent(c, deltaY);
@@ -407,7 +407,7 @@ public class TableRowBox extends BlockBox {
                         && !isSplitByPageBreak(c, cell)) {
                     int deltaY = calcMiddleBottomDeltaY(cell, val);
                     if (deltaY > 0) {
-                        if (c.isPrint() && cell.isPageBreaksChange(c, deltaY)) {
+                        if (c.isPrint() && isMayRelayoutCell(c) && cell.isPageBreaksChange(c, deltaY) && c.takeLayoutRetry()) {
                             int oldCellHeight = cell.getHeight();
                             relayoutCell(c, cell, deltaY);
                             if (oldCellHeight + deltaY != cell.getHeight()) {
@@ -594,11 +594,25 @@ public class TableRowBox extends BlockBox {
         }
     }
     
+    /**
+     * Whether a cell may be laid out again to align it. Each relayout lays out the
+     * cell's nested tables again, which may relayout their cells in turn: nested too
+     * deep, the content is only moved, or the layouts multiply with the depth.
+     */
+    private boolean isMayRelayoutCell(LayoutContext c) {
+        return c.getCellRelayoutDepth() < LayoutContext.MAX_NESTED_LAYOUT_RETRIES;
+    }
+
     private void relayoutCell(LayoutContext c, TableCellBox cell, int contentStart) {
         int width = cell.getWidth();
         cell.reset(c);
         cell.setLayoutWidth(c, width);
-        layoutCell(c, cell, contentStart);
+        c.setCellRelayoutDepth(c.getCellRelayoutDepth() + 1);
+        try {
+            layoutCell(c, cell, contentStart);
+        } finally {
+            c.setCellRelayoutDepth(c.getCellRelayoutDepth() - 1);
+        }
     }
     
     private void layoutCell(LayoutContext c, TableCellBox cell, int contentStart) {

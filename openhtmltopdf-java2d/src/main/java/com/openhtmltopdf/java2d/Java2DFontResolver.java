@@ -102,10 +102,16 @@ public class Java2DFontResolver implements FontResolver {
                 _supplier = null; // We only try once.
 
                 try {
-                    // Suppliers that can not identify their font have a null cache key, in which
-                    // case the font is created without being cached.
-                    _font = FontCache.getTrueTypeFont(
-                            _cacheFonts ? supplier.cacheKey() : null, supplier.lastModified(), supplier);
+                    if (_cacheFonts && supplier instanceof FontFaceFontSupplier) {
+                        // A font of the document: cached only where the checks of this render
+                        // would let it through, see FontFaceFontSupplier.cachedFont().
+                        _font = ((FontFaceFontSupplier) supplier).cachedFont();
+                    } else {
+                        // Suppliers that can not identify their font have a null cache key, in which
+                        // case the font is created without being cached.
+                        _font = FontCache.getTrueTypeFont(
+                                _cacheFonts ? supplier.cacheKey() : null, supplier.lastModified(), supplier);
+                    }
                 } catch (IOException|FontFormatException e) {
                     XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.EXCEPTION_JAVA2D_COULD_NOT_LOAD_FONT, e);
                     return false;
@@ -402,6 +408,13 @@ public class Java2DFontResolver implements FontResolver {
             Font fnt = createFont(ctx, availableFontsHash.get("Serif"), size, weight, style, variant);
             instanceHash.put(getFontInstanceHashName(ctx, "Serif", size, weight, style, variant), fnt);
             fonts.add(fnt);
+        }
+
+        if (fonts.isEmpty()) {
+            // Nothing matched, such as an @font-face font that failed to load or was refused,
+            // without environment fonts. The text renderer needs a font, so use the JDK's
+            // logical serif font, which is always there.
+            fonts.add(createFont(ctx, new Font("Serif", Font.PLAIN, 1), size, weight, style, variant));
         }
 
         return new Java2DFont(fonts, size);

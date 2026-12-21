@@ -51,6 +51,7 @@ import com.openhtmltopdf.render.displaylist.DisplayListPainter;
 import com.openhtmltopdf.render.displaylist.PagedBoxCollector;
 import com.openhtmltopdf.render.displaylist.DisplayListContainer.DisplayListPageContainer;
 import com.openhtmltopdf.resource.XMLResource;
+import com.openhtmltopdf.util.DocumentDepth;
 import com.openhtmltopdf.simple.extend.XhtmlNamespaceHandler;
 import com.openhtmltopdf.util.LogMessageId;
 import com.openhtmltopdf.util.OpenUtil;
@@ -301,6 +302,10 @@ public class PdfBoxRenderer implements Closeable, PageSupplier {
 
             OpenUtil.closeQuietly(fontResolver);
 
+            // The shared context was registered with the thread, and close() is never
+            // called on a renderer that was not built, such as for a document too deep.
+            OpenUtil.tryQuietly(ThreadCtx::cleanup);
+
             throw e;
         }
     }
@@ -354,6 +359,8 @@ public class PdfBoxRenderer implements Closeable, PageSupplier {
          */
         for (FSDOMMutator domMutator : _domMutators)
             domMutator.mutateDocument(doc);
+
+        DocumentDepth.check(doc, _sharedContext.getRenderLimits().getMaxDocumentDepth());
 
         _sharedContext.setBaseURL(url);
         _sharedContext.setNamespaceHandler(nsh);

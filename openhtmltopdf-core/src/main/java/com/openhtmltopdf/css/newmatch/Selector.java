@@ -112,12 +112,8 @@ public class Selector {
     public boolean matches(Object e, AttributeResolver attRes, TreeResolver treeRes) {
         if (siblingSelector != null) {
             if (siblingSelector._axis == SUBSEQUENT_SIBLING_AXIS) {
-                boolean found = false;
-                for (Object sib = treeRes.getPreviousSiblingElement(e); sib != null && !found;
-                     sib = treeRes.getPreviousSiblingElement(sib)) {
-                    found = siblingSelector.matches(sib, attRes, treeRes);
-                }
-                if (!found) {
+                if (!anyPreviousSibling(e, treeRes, 0,
+                        sib -> siblingSelector.matches(sib, attRes, treeRes))) {
                     return false;
                 }
             } else {
@@ -142,6 +138,24 @@ public class Selector {
             return true;
         }
         return false;
+    }
+
+    /**
+     * @return whether a previous sibling of e passes the test. The answers are
+     * kept in the memo: each sibling looked at all siblings before it (time with
+     * the square of the siblings, the cube if the sibling selector has a
+     * :has() or :is() of its own), and with sibling selectors of their own, as
+     * in z ~ a ~ a, trying every combination took time exponential in the
+     * selector.
+     */
+    private boolean anyPreviousSibling(Object e, TreeResolver treeRes, int index, MatchMemo.Test test) {
+        MatchMemo memo = MatchMemo.begin();
+        try {
+            return memo.exists(this, index, e, null, treeRes::getPreviousSiblingElement,
+                    sib -> memo.matches(siblingSelector, index, sib, null, test));
+        } finally {
+            memo.end();
+        }
     }
 
     /**
@@ -192,13 +206,9 @@ public class Selector {
     public boolean matchesDynamic(Object e, AttributeResolver attRes, TreeResolver treeRes) {
         if (siblingSelector != null) {
             if (siblingSelector._axis == SUBSEQUENT_SIBLING_AXIS) {
-                boolean found = false;
-                for (Object sib = treeRes.getPreviousSiblingElement(e); sib != null && !found;
-                     sib = treeRes.getPreviousSiblingElement(sib)) {
-                    found = siblingSelector.matches(sib, attRes, treeRes) &&
-                            siblingSelector.matchesDynamic(sib, attRes, treeRes);
-                }
-                if (!found) {
+                if (!anyPreviousSibling(e, treeRes, 1,
+                        sib -> siblingSelector.matches(sib, attRes, treeRes) &&
+                               siblingSelector.matchesDynamic(sib, attRes, treeRes))) {
                     return false;
                 }
             } else {
@@ -579,6 +589,18 @@ public class Selector {
                 XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.EXCEPTION_SELECTOR_BAD_SIBLING_AXIS);
         }
         return sibling;
+    }
+
+    /** @return whether a condition matches selectors of its own, as :is() does. */
+    boolean hasSelectorArguments() {
+        if (conditions != null) {
+            for (Condition c : conditions) {
+                if (c.hasSelectorArguments()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

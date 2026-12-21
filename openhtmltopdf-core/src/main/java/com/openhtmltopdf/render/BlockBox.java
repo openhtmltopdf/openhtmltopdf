@@ -109,6 +109,9 @@ public class BlockBox extends Box {
 
     protected static final int NO_BASELINE = Integer.MIN_VALUE;
 
+    /** Whether this box was laid out before in this run, see {@link #countLayout}. */
+    private boolean _laidOut;
+
     private MarkerData _markerData;
 
     private int _listCounter;
@@ -1195,7 +1198,28 @@ public class BlockBox extends Box {
         layout(c, 0);
     }
 
+    /**
+     * Counts this layout for the run's retry budget, see
+     * {@link LayoutContext#takeLayoutRetry()}. Called at the start of every layout of
+     * a block box.
+     */
+    protected final void countLayout(LayoutContext c) {
+        c.countLayout(_laidOut);
+        _laidOut = true;
+    }
+
     public void layout(LayoutContext c, int contentStart) {
+        countLayout(c);
+
+        c.enterBoxLayout();
+        try {
+            layoutBox(c, contentStart);
+        } finally {
+            c.exitBoxLayout();
+        }
+    }
+
+    private void layoutBox(LayoutContext c, int contentStart) {
         CalculatedStyle style = getStyle();
 
         boolean pushedLayer = checkPushLayer(c, style);
@@ -1652,7 +1676,7 @@ public class BlockBox extends Box {
                         // If adding a page break to satisfy widows property would
                         // break orphans constraint insert a page break at start.
                         setNeedPageClear(true);
-                    } else if (tryAgain) {
+                    } else if (tryAgain && !c.isInWidowsRelayout() && c.takeLayoutRetry()) {
                         // Else, if we are allowed, lay out our line boxes with
                         // a page break inserted after breakAtLine.
                         // Index of the first line moved to the next page, so the last
@@ -1662,7 +1686,15 @@ public class BlockBox extends Box {
                         resetChildren(c);
                         removeAllChildren();
 
-                        layoutInlineChildren(c, contentStart, breakAtLine, false);
+                        // Blocks inside our lines, such as inline-blocks, are laid out
+                        // again too: they do not retry their own widows in there, or the
+                        // retries would multiply with the nesting depth.
+                        c.setInWidowsRelayout(true);
+                        try {
+                            layoutInlineChildren(c, contentStart, breakAtLine, false);
+                        } finally {
+                            c.setInWidowsRelayout(false);
+                        }
                     }
                 }
             }

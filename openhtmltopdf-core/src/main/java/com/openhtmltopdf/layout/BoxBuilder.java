@@ -1526,7 +1526,18 @@ public class BoxBuilder {
         }
 
         // I think we need to do this to evaluate counters correctly
-        block.ensureChildren(c);
+        if (block instanceof FlowingColumnContainerBox) {
+            // Builds a copy of the content next to the column box, see createColumnContainer.
+            boolean buildingCopy = c.isBuildingColumnCopy();
+            c.setBuildingColumnCopy(true);
+            try {
+                block.ensureChildren(c);
+            } finally {
+                c.setBuildingColumnCopy(buildingCopy);
+            }
+        } else {
+            block.ensureChildren(c);
+        }
         return child;
     }
 
@@ -1586,7 +1597,13 @@ public class BoxBuilder {
         cont.setOnlyChild(c, new FlowingColumnBox(cont));
         cont.getChild().setStyle(style.createAnonymousStyle(IdentValue.BLOCK));
         cont.getChild().setElement(element);
-        cont.getChild().ensureChildren(c);
+        if (!c.isBuildingColumnCopy()) {
+            // The container also builds a copy of its content next to the column box,
+            // which is never laid out. Column containers inside that copy leave their
+            // column box to be built when needed: building both at every level doubled
+            // the boxes with each level of nested columns.
+            cont.getChild().ensureChildren(c);
+        }
     }
 
     private static void resolveElementCounters(
