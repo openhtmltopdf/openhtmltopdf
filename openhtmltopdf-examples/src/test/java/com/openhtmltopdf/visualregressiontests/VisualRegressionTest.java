@@ -2274,6 +2274,14 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests that PNG images are turned as the orientation in their eXIf chunk says.
+     */
+    @Test
+    public void testImageExifOrientationPng() throws IOException {
+        assertTrue(vt.runTest("image-exif-orientation-png", TestSupport.WITH_FONT));
+    }
+
+    /**
      * Tests that WebP images, a format that PDFBox does not embed itself, are drawn through
      * an ImageIO plugin on the classpath (TwelveMonkeys, a test dependency), with
      * transparency, as img, background image and data URI.

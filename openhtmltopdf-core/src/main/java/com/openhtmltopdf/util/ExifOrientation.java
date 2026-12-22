@@ -3,7 +3,7 @@ package com.openhtmltopdf.util;
 import java.awt.geom.AffineTransform;
 
 /**
- * The orientation a camera stores in the EXIF data of a JPEG file, which browsers
+ * The orientation stored in the EXIF data of a JPEG or PNG file, which browsers
  * apply by default (CSS {@code image-orientation: from-image}). Read without any
  * image library: only the orientation tag of the first image file directory is
  * needed.
@@ -15,16 +15,20 @@ public class ExifOrientation {
     private static final int TAG_ORIENTATION = 0x0112;
     private static final int TYPE_SHORT = 3;
 
+    private static final byte[] PNG_SIGNATURE = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
+    private static final int PNG_IDAT = 0x49444154;
+    private static final int PNG_EXIF = 0x65584966;
+
     private ExifOrientation() {
     }
 
     /**
-     * @return the EXIF orientation of a JPEG image, 1 to 8, or {@link #NORMAL} when
-     * the bytes are not a JPEG, carry no orientation or can not be read.
+     * @return the EXIF orientation of a JPEG or PNG image, 1 to 8, or {@link #NORMAL} when
+     * the bytes are neither, carry no orientation or can not be read.
      */
     public static int read(byte[] bytes) {
         try {
-            return readJpeg(bytes);
+            return isPng(bytes) ? readPng(bytes) : readJpeg(bytes);
         } catch (RuntimeException e) {
             // Broken or cut off metadata: show the image as it is stored.
             return NORMAL;
@@ -63,6 +67,40 @@ public class ExifOrientation {
                 return readTiff(b, start + 6, end);
             }
             pos = end;
+        }
+        return NORMAL;
+    }
+
+    private static boolean isPng(byte[] b) {
+        if (b == null || b.length < PNG_SIGNATURE.length) {
+            return false;
+        }
+        for (int i = 0; i < PNG_SIGNATURE.length; i++) {
+            if (b[i] != PNG_SIGNATURE[i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Reads the eXIf chunk. As in browsers, one after the start of the image data is ignored.
+     */
+    private static int readPng(byte[] b) {
+        int pos = PNG_SIGNATURE.length;
+        // A chunk is its length, type, data and checksum.
+        while (pos + 12 <= b.length) {
+            long length = u32(b, pos, false);
+            long type = u32(b, pos + 4, false);
+            int start = pos + 8;
+            if (type == PNG_IDAT || length > b.length - start - 4) {
+                return NORMAL;
+            }
+            int end = start + (int) length;
+            if (type == PNG_EXIF) {
+                return readTiff(b, start, end);
+            }
+            pos = end + 4;
         }
         return NORMAL;
     }

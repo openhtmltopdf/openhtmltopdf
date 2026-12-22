@@ -100,6 +100,14 @@ public class Java2DManualTest {
     }
 
     /**
+     * Tests that PNG images are turned as the orientation in their eXIf chunk says.
+     */
+    @Test
+    public void testImageExifOrientationPng() throws IOException {
+        run("image-exif-orientation-png");
+    }
+
+    /**
      * Tests object-fit and object-position for images.
      */
     @Test
