@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+/* UNCOMMENT BELOW TO VIEW IN BROWSER FOR COMPARISON */
+/*
+@font-face {
+  src: url(fonts/Karla-Bold.ttf);
+  font-family: 'TestFont';
+}
+*/
+@page {
+  size: 880px 340px;
+  margin: 10px;
+}
+body {
+  background: #d0e4f0;
+  margin: 0;
+  font-family: 'TestFont';
+  font-size: 12px;
+}
+p {
+  margin: 6px 0 2px 0;
+}
+img {
+  margin-right: 6px;
+  vertical-align: top;
+}
+.bg {
+  display: inline-block;
+  width: 90px;
+  height: 60px;
+  margin-right: 6px;
+  border: 1px solid #888;
+  background-repeat: no-repeat;
+}
+</style>
+</head>
+<body>
+<!-- The PNG version of image-exif-orientation: the orientation is in the eXIf chunk. Shown as
+     it says, the images all look the same: an upright F, red corner top left, blue corner
+     bottom right, see-through corner bottom left, 90 by 60 pixels. -->
+
+<p>image-orientation: from-image (the default)</p>
+<img src="../../demos/images/exif/orientation-1.png"/>
+<img src="../../demos/images/exif/orientation-2.png"/>
+<img src="../../demos/images/exif/orientation-3.png"/>
+<img src="../../demos/images/exif/orientation-4.png"/>
+<img src="../../demos/images/exif/orientation-5.png"/>
+<img src="../../demos/images/exif/orientation-6.png"/>
+<img src="../../demos/images/exif/orientation-7.png"/>
+<img src="../../demos/images/exif/orientation-8.png"/>
+
+<p>image-orientation: none: as stored</p>
+<div style="image-orientation: none">
+<img src="../../demos/images/exif/orientation-1.png"/>
+<img src="../../demos/images/exif/orientation-2.png"/>
+<img src="../../demos/images/exif/orientation-3.png"/>
+<img src="../../demos/images/exif/orientation-4.png"/>
+<img src="../../demos/images/exif/orientation-5.png"/>
+<img src="../../demos/images/exif/orientation-6.png"/>
+<img src="../../demos/images/exif/orientation-7.png"/>
+<img src="../../demos/images/exif/orientation-8.png"/>
+</div>
+
+<p>Background images</p>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-1.png)"></div>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-2.png)"></div>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-3.png)"></div>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-4.png)"></div>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-5.png)"></div>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-6.png)"></div>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-7.png)"></div>
+<div class="bg" style="background-image: url(../../demos/images/exif/orientation-8.png)"></div>
+</body>
+</html>

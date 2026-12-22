@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import org.junit.Test;
@@ -28,6 +29,22 @@ public class ExifOrientationTest {
         return out.toByteArray();
     }
 
+    /** A PNG with the given chunks, each a type and its data. Checksums are left 0. */
+    private static byte[] png(Object... chunks) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] signature = { (byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
+        out.write(signature, 0, signature.length);
+        for (int i = 0; i < chunks.length; i += 2) {
+            byte[] type = ((String) chunks[i]).getBytes(StandardCharsets.US_ASCII);
+            byte[] data = (byte[]) chunks[i + 1];
+            out.write(0); out.write(0); out.write(data.length >> 8); out.write(data.length & 0xFF);
+            out.write(type, 0, type.length);
+            out.write(data, 0, data.length);
+            out.write(0); out.write(0); out.write(0); out.write(0);
+        }
+        return out.toByteArray();
+    }
+
     private static byte[] tiff(boolean little, int tag, int type, int value) {
         if (little) {
             return new byte[] { 'I', 'I', 42, 0, 8, 0, 0, 0, 1, 0,
@@ -44,6 +61,34 @@ public class ExifOrientationTest {
         for (int o = 1; o <= 8; o++) {
             assertEquals(o, ExifOrientation.read(jpeg(tiff(true, 0x0112, 3, o))));
             assertEquals(o, ExifOrientation.read(jpeg(tiff(false, 0x0112, 3, o))));
+        }
+    }
+
+    @Test
+    public void testReadsPng() {
+        for (int o = 1; o <= 8; o++) {
+            assertEquals(o, ExifOrientation.read(png("IHDR", new byte[13], "eXIf", tiff(true, 0x0112, 3, o), "IDAT", new byte[9])));
+            assertEquals(o, ExifOrientation.read(png("IHDR", new byte[13], "eXIf", tiff(false, 0x0112, 3, o), "IDAT", new byte[9])));
+        }
+    }
+
+    /** Chrome and Safari do the same. */
+    @Test
+    public void testPngOrientationAfterImageDataIsIgnored() {
+        assertEquals(1, ExifOrientation.read(png("IHDR", new byte[13], "IDAT", new byte[9], "eXIf", tiff(true, 0x0112, 3, 6))));
+    }
+
+    @Test
+    public void testBrokenPngIsNormal() {
+        byte[] full = png("IHDR", new byte[13], "eXIf", tiff(false, 0x0112, 3, 6));
+        for (int length = 0; length < full.length; length++) {
+            assertEquals(1, ExifOrientation.read(Arrays.copyOf(full, length)));
+        }
+        // A chunk length past the end of the file, and one that is negative as an int.
+        for (byte high : new byte[] { 0x7F, (byte) 0xFF }) {
+            byte[] broken = full.clone();
+            broken[8] = high;
+            assertEquals(1, ExifOrientation.read(broken));
         }
     }
 
