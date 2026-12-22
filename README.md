@@ -33,8 +33,7 @@ PDF renderer.
 + [Templates for Openhtmltopdf](https://danfickle.github.io/pdf-templates/index.html)
     + MIT licensed templates that work with this project. Updated 2021-09-21.
 + [Showcase Document - PDF](https://openhtmltopdf.com/showcase.pdf)
-+ [Documentation wiki](https://github.com/danfickle/openhtmltopdf/wiki)
-    + Note: This documentation is hosted on the old GitHub repository and has yet to be migrated
++ [Documentation wiki](https://github.com/openhtmltopdf/openhtmltopdf/wiki)
 + [Sample Project - Pretty Resume Generator](https://github.com/danfickle/pretty-resume)
 
 ### Basic usage
