@@ -2274,6 +2274,16 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests that WebP images, a format that PDFBox does not embed itself, are drawn through
+     * an ImageIO plugin on the classpath (TwelveMonkeys, a test dependency), with
+     * transparency, as img, background image and data URI.
+     */
+    @Test
+    public void testImageWebpThroughImageIO() throws IOException {
+        assertTrue(vt.runTest("image-webp-imageio", TestSupport.WITH_FONT));
+    }
+
+    /**
      * Tests that in right-to-left text a block narrower than its container starts at
      * the right, and that lists are indented on the right, where their markers go.
      */

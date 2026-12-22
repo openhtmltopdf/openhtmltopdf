@@ -62,6 +62,7 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
+import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.pdmodel.graphics.shading.PDShading;
 import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
@@ -73,6 +74,8 @@ import org.w3c.dom.Element;
 import java.awt.*;
 import java.awt.RenderingHints.Key;
 import java.awt.geom.*;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
@@ -80,6 +83,8 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import javax.imageio.ImageIO;
 
 public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements OutputDevice, PdfBoxOutputDevice {
     //
@@ -1223,12 +1228,30 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
     public void realizeImage(PdfBoxImage img) {
         PDImageXObject xobject;
         try {
-            xobject = PDImageXObject.createFromByteArray(_writer, img.getBytes(), img.getUri());
+            xobject = createImageXObject(_writer, img.getBytes(), img.getUri());
         } catch (IOException e) {
             throw new PdfContentStreamAdapter.PdfException("realizeImage", e);
         }
         img.clearBytes();
         img.setXObject(xobject);
+    }
+
+    /**
+     * PDFBox embeds JPEG, PNG, GIF, BMP and TIFF images itself. An image in any other
+     * format is decoded with ImageIO and embedded losslessly, so that an ImageIO plugin
+     * on the classpath, such as a WebP reader, is all it takes to support that format.
+     * {@link PdfBoxImage} reads the size of the image with ImageIO as well.
+     */
+    static PDImageXObject createImageXObject(PDDocument doc, byte[] bytes, String uri) throws IOException {
+        try {
+            return PDImageXObject.createFromByteArray(doc, bytes, uri);
+        } catch (IllegalArgumentException notSupportedByPdfBox) {
+            BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
+            if (image == null) {
+                throw new IOException("No ImageIO reader for image: " + uri, notSupportedByPdfBox);
+            }
+            return LosslessFactory.createFromImage(doc, image);
+        }
     }
 
     @Override

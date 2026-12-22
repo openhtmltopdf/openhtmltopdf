@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+/* UNCOMMENT BELOW TO VIEW IN BROWSER FOR COMPARISON */
+/*
+@font-face {
+  src: url(fonts/Karla-Bold.ttf);
+  font-family: 'TestFont';
+}
+*/
+@page {
+  size: 520px 420px;
+  margin: 10px;
+}
+body {
+  margin: 0;
+  font-family: 'TestFont';
+  font-size: 12px;
+}
+p {
+  margin: 8px 0 4px 0;
+}
+.row {
+  background: #d0e4f0;
+  padding: 6px;
+}
+img {
+  margin-right: 12px;
+  vertical-align: top;
+}
+.bg {
+  display: inline-block;
+  width: 96px;
+  height: 64px;
+  margin-right: 12px;
+}
+</style>
+</head>
+<body>
+<p>Lossless WebP with alpha, then the same picture as PNG</p>
+<div class="row">
+  <img src="../../demos/images/webp/lossless-alpha.webp" width="96" height="64"/>
+  <img src="../../demos/images/webp/lossless-alpha.png" width="96" height="64"/>
+</div>
+
+<p>Lossy WebP, then the same picture as PNG</p>
+<div class="row">
+  <img src="../../demos/images/webp/lossy.webp" width="96" height="64"/>
+  <img src="../../demos/images/webp/lossy.png" width="96" height="64"/>
+</div>
+
+<p>WebP as background-image, then PNG</p>
+<div class="row">
+  <span class="bg" style="background-image: url(../../demos/images/webp/lossless-alpha.webp);"></span>
+  <span class="bg" style="background-image: url(../../demos/images/webp/lossless-alpha.png);"></span>
+</div>
+
+<p>WebP data URI (a red dot, scaled up)</p>
+<div class="row">
+  <img src="data:image/webp;base64,UklGRoQAAABXRUJQVlA4WAoAAAAQAAAABAAABAAAQUxQSA0AAAABDzD/ERHiDh8R/Q8HAFZQOCBQAAAAcAIAnQEqBQAFAAIANCWwAnS6AMr/3EDeQAhMAAD+8MQL+e7fhylB4TGPeftaby9/E/+6Cent9x9O1WcNYH/4od/8D5uL//4sP/AiayAAAAA=" width="40" height="40"/>
+</div>
+</body>
+</html>

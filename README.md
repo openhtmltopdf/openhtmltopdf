@@ -102,6 +102,10 @@ Useful builder options:
   Both need fonts registered with `useFont`, as the standard fonts are then disabled.
 + `useSVGDrawer(new BatikSVGDrawer())` (module `openhtmltopdf-svg-support`) renders SVG images.
 
+JPEG, PNG, GIF, BMP and TIFF images work out of the box.
+An image in another format is embedded too when an ImageIO plugin on the classpath can read it,
+for example WebP with `com.twelvemonkeys.imageio:imageio-webp`.
+
 ## DIFFERENCES WITH FLYING SAUCER
 
 + Uses the well-maintained and open-source (LGPL compatible) PDFBOX as PDF library, rather than iText.
