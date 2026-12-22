@@ -27,7 +27,8 @@ import com.openhtmltopdf.newtable.TableBox;
  * multiply with the nesting depth. Only a line moved to the next page is laid out again.
  * <br><br>
  * What follows from this: a percentage height does not see a height that comes from
- * stretching or flexing. Columns do not wrap, and <code>order</code> is not supported,
+ * stretching or flexing. Images and other replaced elements keep their size, they do not
+ * grow, shrink or stretch. Columns do not wrap, and <code>order</code> is not supported,
  * as it would also change the reading order of a tagged PDF.
  */
 public class FlexBox extends BlockBox {
@@ -74,7 +75,7 @@ public class FlexBox extends BlockBox {
         }
 
         double hypothetical(int i) {
-            return Math.max(0, Math.max(min[i], Math.min(max[i], base[i])));
+            return FlexLengths.limit(Math.max(min[i], Math.min(max[i], base[i])), FlexLengths.MAX_SIZE);
         }
     }
 
@@ -146,13 +147,14 @@ public class FlexBox extends BlockBox {
 
     private int getColumnGap(CssContext c) {
         return getStyle().isIdent(CSSName.COLUMN_GAP, IdentValue.NORMAL) ? 0 :
-            (int) getStyle().getFloatPropertyProportionalWidth(CSSName.COLUMN_GAP, getContentWidth(), c);
+            (int) Math.max(0, getStyle().getFloatPropertyProportionalWidth(
+                    CSSName.COLUMN_GAP, getContentWidth(), c));
     }
 
     private int getRowGap(CssContext c) {
         return getStyle().isIdent(CSSName.ROW_GAP, IdentValue.NORMAL) ? 0 :
-            (int) getStyle().getFloatPropertyProportionalHeight(
-                    CSSName.ROW_GAP, Math.max(0, getCSSHeight(c)), c);
+            (int) Math.max(0, getStyle().getFloatPropertyProportionalHeight(
+                    CSSName.ROW_GAP, Math.max(0, getCSSHeight(c)), c));
     }
 
     @Override
@@ -198,22 +200,89 @@ public class FlexBox extends BlockBox {
     protected void calcMinMaxWidthBlockChildren(LayoutContext c) {
         ensureChildren(c);
         List<Item> items = getItems();
-        int gaps = Math.max(0, items.size() - 1) * getColumnGap(c);
-        int sumMin = gaps;
-        int sumMax = gaps;
-        int largestMin = 0;
-        int largestMax = 0;
+        double gaps = (double) Math.max(0, items.size() - 1) * getColumnGap(c);
+        double sumMin = gaps;
+        double sumMax = gaps;
+        double largestMin = 0;
+        double largestMax = 0;
 
         for (Item item : items) {
             item.box.calcMinMaxWidth(c);
-            sumMin += item.box.getMinWidth();
-            sumMax += item.box.getMaxWidth();
-            largestMin = Math.max(largestMin, item.box.getMinWidth());
-            largestMax = Math.max(largestMax, item.box.getMaxWidth());
+            double min = calcWidthContribution(c, item.box, item.box.getMinWidth());
+            double max = calcWidthContribution(c, item.box, item.box.getMaxWidth());
+            sumMin += min;
+            sumMax += max;
+            largestMin = Math.max(largestMin, min);
+            largestMax = Math.max(largestMax, max);
         }
 
-        setMinWidth(getMinWidth() + (isColumn() || isWrap() ? largestMin : sumMin));
-        setMaxWidth(getMaxWidth() + (isColumn() ? largestMax : sumMax));
+        double min = isColumn() || isWrap() ? largestMin : sumMin;
+        double max = isColumn() ? largestMax : sumMax;
+        setMinWidth(getMinWidth() + (int) FlexLengths.limit(min, FlexLengths.MAX_SIZE));
+        setMaxWidth(getMaxWidth() + (int) FlexLengths.limit(max, FlexLengths.MAX_SIZE));
+    }
+
+    /**
+     * What an item adds to the min-content or max-content width of the container, CSS
+     * Flexbox 9.9.3: its flex base size is the most when it does not grow, and the least
+     * when it does not shrink.
+     * @param width the min-content or max-content width of the item, margins included.
+     */
+    private double calcWidthContribution(LayoutContext c, BlockBox box, int width) {
+        CalculatedStyle style = box.getStyle();
+        if (isColumn() || box.isReplaced() || box.isAnonymous()) {
+            return width;
+        }
+
+        boolean definiteBasis = isSize(style, CSSName.FLEX_BASIS) && style.hasAbsoluteUnit(CSSName.FLEX_BASIS);
+        boolean definiteWidth = isSize(style, CSSName.WIDTH) && style.hasAbsoluteUnit(CSSName.WIDTH);
+        if (definiteWidth && style.isIdent(CSSName.FLEX_BASIS, IdentValue.AUTO)) {
+            return width;
+        }
+
+        int mbp = box.getHorizontalMBP(c);
+        double inBox = getInBox(c, box, true);
+        double contentMin = getContentMinWidth(c, box) - mbp;
+        double base;
+        if (definiteBasis) {
+            base = style.getFloatPropertyProportionalWidth(CSSName.FLEX_BASIS, 0, c) - inBox;
+        } else if (style.isIdent(CSSName.FLEX_BASIS, IdentValue.MIN_CONTENT)) {
+            base = contentMin;
+        } else {
+            base = getContentMaxWidth(c, box) - mbp;
+        }
+
+        double result = width - mbp;
+        if (style.asFloat(CSSName.FLEX_GROW) == 0) {
+            result = Math.min(result, base);
+        }
+        if (style.asFloat(CSSName.FLEX_SHRINK) == 0) {
+            result = Math.max(result, base);
+        }
+
+        if (!style.isMaxWidthNone() && style.hasAbsoluteUnit(CSSName.MAX_WIDTH)) {
+            double max = style.getMaxWidth(c, 0) - inBox;
+            result = Math.min(result, max);
+            contentMin = Math.min(contentMin, max);
+        }
+        if (!style.isIdent(CSSName.MIN_WIDTH, IdentValue.AUTO)) {
+            if (style.hasAbsoluteUnit(CSSName.MIN_WIDTH)) {
+                result = Math.max(result, style.getMinWidth(c, 0) - inBox);
+            }
+        } else if (style.isIdent(CSSName.OVERFLOW, IdentValue.VISIBLE) || box instanceof TableBox) {
+            result = Math.max(result, definiteWidth && !(box instanceof TableBox) ?
+                    Math.min(contentMin, getSpecifiedWidth(c, box)) : contentMin);
+        }
+        return Math.max(0, result) + mbp;
+    }
+
+    private static int getContentMinWidth(LayoutContext c, BlockBox box) {
+        return box instanceof TableBox ?
+                ((TableBox) box).calcCellsMinWidth(c) : box.calcContentMinMaxWidth(c)[0];
+    }
+
+    private static int getContentMaxWidth(LayoutContext c, BlockBox box) {
+        return box instanceof TableBox ? box.getMaxWidth() : box.calcContentMinMaxWidth(c)[1];
     }
 
     @Override
@@ -242,7 +311,7 @@ public class FlexBox extends BlockBox {
         useHeight(c, getHeight(), !isAutoHeight());
         super.calcLayoutHeight(c, border, margin, padding);
 
-        int baseline = calcBaseline(c);
+        int baseline = calcAlignmentBaseline(c);
         _inlineBaseline = baseline == NO_BASELINE ? getHeight() : baseline - getAbsY();
     }
 
@@ -306,7 +375,8 @@ public class FlexBox extends BlockBox {
         if (page.getPageNo() > 0 && absY <= page.getTop() + c.getExtraSpaceTop()) {
             return page.getTop() + c.getExtraSpaceTop() - absY;
         }
-        return absY + gap >= page.getBottom() ? page.getBottom() + c.getExtraSpaceTop() - absY : gap;
+        int bottom = page.getBottom(c) - c.getExtraSpaceBottom();
+        return absY + gap >= bottom ? page.getBottom() + c.getExtraSpaceTop() - absY : gap;
     }
 
     private List<Line> createLines(LayoutContext c, List<Item> items) {
@@ -369,8 +439,14 @@ public class FlexBox extends BlockBox {
         // The end of the text direction is on the left in a right to left container.
         boolean fromRight = isRtl() != isReverse();
         double autoMargin = autoMargins > 0 && free > 0 ? (double) free / autoMargins : 0;
+        IdentValue justify = justifyRow(fromRight);
         double[] distribution = distribute(
-                autoMargin > 0 ? IdentValue.FLEX_START : justifyRow(fromRight), free, widths.length);
+                autoMargin > 0 ? IdentValue.FLEX_START : justify, free, widths.length);
+        if (free < 0 && isReverse() &&
+            (justify == IdentValue.SPACE_AROUND || justify == IdentValue.SPACE_EVENLY)) {
+            // Too long a line starts at the start of the text direction then.
+            distribution[0] = free;
+        }
 
         double x = distribution[0];
         for (int i = 0; i < widths.length; i++) {
@@ -441,7 +517,8 @@ public class FlexBox extends BlockBox {
         int container = getContentWidth();
         double inBox = getInBox(c, box, true);
         double specified = getSpecifiedWidth(c, box);
-        double content = Math.max(0, box.getMaxWidth() - mbp);
+        double content = Math.max(0, getContentMaxWidth(c, box) - mbp);
+        double contentMin = Math.max(0, getContentMinWidth(c, box) - mbp);
 
         IdentValue basis = isSize(style, CSSName.FLEX_BASIS) ?
                 null : style.getIdent(CSSName.FLEX_BASIS);
@@ -452,7 +529,7 @@ public class FlexBox extends BlockBox {
             sizes.base[i] = specified;
         } else if (basis == IdentValue.MIN_CONTENT ||
                    (basis == IdentValue.AUTO && style.getIntrinsicWidth() == IdentValue.MIN_CONTENT)) {
-            sizes.base[i] = Math.max(0, box.calcContentMinWidth(c) - mbp);
+            sizes.base[i] = contentMin;
         } else {
             sizes.base[i] = content;
         }
@@ -466,7 +543,7 @@ public class FlexBox extends BlockBox {
             sizes.min[i] = Math.max(0, style.getMinWidth(c, container) - inBox);
         } else if (style.isIdent(CSSName.OVERFLOW, IdentValue.VISIBLE) || box instanceof TableBox) {
             // The automatic minimum size, CSS Flexbox 4.5.
-            double min = Math.min(sizes.max[i], Math.max(0, box.calcContentMinWidth(c) - mbp));
+            double min = Math.min(sizes.max[i], contentMin);
             sizes.min[i] = specified >= 0 && !(box instanceof TableBox) ? Math.min(min, specified) : min;
         }
     }
@@ -684,7 +761,8 @@ public class FlexBox extends BlockBox {
     }
 
     private static int getAscent(LayoutContext c, Item item) {
-        int baseline = item.box.calcBaseline(c);
+        int baseline = item.box instanceof FlexBox ?
+                ((FlexBox) item.box).calcAlignmentBaseline(c) : item.box.calcBaseline(c);
         // Without a baseline that of the item is its bottom border edge.
         return baseline == NO_BASELINE ?
                 item.height() - (int) item.box.getMargin(c).bottom() : baseline - item.box.getAbsY();
@@ -709,6 +787,9 @@ public class FlexBox extends BlockBox {
                 align = IdentValue.FLEX_START;
             }
             if (isWrapReverse()) {
+                if (align == IdentValue.SPACE_BETWEEN && (free < 0 || _lines.size() == 1)) {
+                    align = IdentValue.FLEX_START;
+                }
                 align = align == IdentValue.FLEX_START ? IdentValue.FLEX_END :
                         align == IdentValue.FLEX_END ? IdentValue.FLEX_START : align;
             }
@@ -1033,11 +1114,15 @@ public class FlexBox extends BlockBox {
         }
 
         if (box.getLayer() != null) {
-            // Boxes positioned from the bottom of this one were placed at its old height.
+            // Boxes positioned from the bottom of this one, or at a percentage of its
+            // height, were placed at its old height.
             for (Layer layer : box.getLayer().getChildren()) {
                 BlockBox positioned = layer.getMaster();
-                if (!layer.isForDeletion() && positioned.getStyle().isAbsolute() &&
-                    positioned.getContainingBlock() == box && !positioned.getStyle().isBottomAuto()) {
+                CalculatedStyle style = positioned.getStyle();
+                boolean fromHeight = !style.isBottomAuto() ||
+                        (!style.isTopAuto() && !style.hasAbsoluteUnit(CSSName.TOP));
+                if (!layer.isForDeletion() && style.isAbsolute() &&
+                    positioned.getContainingBlock() == box && fromHeight) {
                     positioned.positionAbsolute(c, POSITION_VERTICALLY);
                 }
             }
@@ -1076,10 +1161,22 @@ public class FlexBox extends BlockBox {
      */
     @Override
     public int calcBaseline(LayoutContext c) {
+        return _lines.isEmpty() ? NO_BASELINE : getBaselineItem().box.calcBaseline(c);
+    }
+
+    /**
+     * Like {@link #calcBaseline(LayoutContext)}, but an item without text has a baseline
+     * too, its bottom border edge.
+     */
+    private int calcAlignmentBaseline(LayoutContext c) {
         if (_lines.isEmpty()) {
             return NO_BASELINE;
         }
+        Item item = getBaselineItem();
+        return item.box.getAbsY() + getAscent(c, item);
+    }
 
+    private Item getBaselineItem() {
         List<Item> items = _lines.get(isWrapReverse() && !isColumn() ? _lines.size() - 1 : 0).items;
         Item first = items.get(0);
         if (!isColumn()) {
@@ -1090,7 +1187,7 @@ public class FlexBox extends BlockBox {
                 }
             }
         }
-        return first.box.calcBaseline(c);
+        return first;
     }
 
     @Override

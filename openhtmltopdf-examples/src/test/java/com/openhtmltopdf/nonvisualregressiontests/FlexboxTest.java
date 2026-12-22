@@ -103,6 +103,30 @@ public class FlexboxTest {
         assertAsInChrome("mixed");
     }
 
+    /**
+     * Overflow in every direction, intrinsic sizes, flex-basis against width and
+     * max-width, a negative calc() gap, boxes positioned in a stretched item, and
+     * baselines without text.
+     */
+    @Test
+    public void testEdgeCases() throws IOException {
+        assertAsInChrome("edge");
+    }
+
+    @Test(timeout = 20000)
+    public void testHugeValues() throws IOException {
+        String huge = "999999999999999999999999999999999999999";
+        for (String style : new String[] {
+                "flex-grow: " + huge, "flex: 1 " + huge + " 900px", "flex: 1 1 " + huge + "px",
+                "flex: 1 1 " + huge + "%", "flex: 1; min-width: " + huge + "px", "flex: 1; max-width: " + huge + "px" }) {
+            for (String direction : new String[] { "row", "column; height: 100px", "column; width: 0", "row; width: 0" }) {
+                layout(page(9000, "", "<div class='f' style='flex-direction: " + direction + "'><i id='a' style='" +
+                    style + "'>a</i><i style='" + style + "'>b</i><i>c</i></div>"));
+                assertNotNull(rects.get("a"));
+            }
+        }
+    }
+
     @Test
     public void testFlexibleLengths() throws IOException {
         layout(page(9000, "width: 600px",
@@ -138,6 +162,18 @@ public class FlexboxTest {
             "<div class='f' style='width: 50px'><i id='hidden' style='overflow: hidden'>Unbreakableword</i></div>"));
         assertTrue(rects.get("content").width > 90 * DOTS_PER_PIXEL);
         assertWidths(50, "zero", "hidden");
+    }
+
+    /**
+     * The least width of a container has room for items that do not shrink (CSS Flexbox
+     * 9.9.3). Chrome lets them overflow.
+     */
+    @Test
+    public void testLeastWidthFitsItemsThatDoNotShrink() throws IOException {
+        layout(page(9000, "", "<div style='width: 10px'><div class='f' id='f' style='display: inline-flex'>" +
+            "<i id='a' style='flex: none'>no shrinking</i><i id='b'>may shrink</i></div></div>"));
+        assertTrue(rects.get("a").width > 70 * DOTS_PER_PIXEL);
+        assertEquals(rects.get("f").width, rects.get("a").width + rects.get("b").width, 1);
     }
 
     private void assertWidths(double expected, String... ids) {
@@ -222,6 +258,17 @@ public class FlexboxTest {
         assertAt("b", 1, 0);
         assertAt("c", 2, 0);
         assertAt("d", 3, 0);
+    }
+
+    @Test
+    public void testGapEndsAboveFootnotes() throws IOException {
+        for (String direction : new String[] { "row; flex-wrap: wrap", "column" }) {
+            layoutPaged("<style>.fn { float: footnote; }</style><div class='f' style='gap: 20px; flex-direction: " + direction +
+                "'><i id='a' style='flex: 0 0 auto; width: 60%'>one<span class='fn'>" + lines(3) + "</span><br/>" + lines(5) +
+                "</i><i id='b' style='flex: 0 0 auto; width: 60%; height: 10px'></i></div>");
+            assertAt("a", 0, 0);
+            assertAt("b", 1, 0);
+        }
     }
 
     @Test

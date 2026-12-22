@@ -6,11 +6,35 @@ package com.openhtmltopdf.render;
  * less gaps, margins, borders and padding.
  */
 final class FlexLengths {
+    /** Larger than any page, but sums and products of it stay finite. */
+    static final double MAX_SIZE = 1e9;
+
     private FlexLengths() {
+    }
+
+    /**
+     * A size or factor from a style can be infinite or, as a percentage of 0, not a number.
+     */
+    static double limit(double value, double max) {
+        return value >= 0 ? Math.min(value, max) : 0;
+    }
+
+    private static double[] limit(double[] values, double max) {
+        double[] result = new double[values.length];
+        for (int i = 0; i < values.length; i++) {
+            result[i] = limit(values[i], max);
+        }
+        return result;
     }
 
     static int[] resolve(double space, double[] base, double[] min, double[] max, double[] grow, double[] shrink) {
         int n = base.length;
+        base = limit(base, MAX_SIZE);
+        min = limit(min, MAX_SIZE);
+        max = limit(max, MAX_SIZE);
+        grow = limit(grow, Float.MAX_VALUE);
+        shrink = limit(shrink, Float.MAX_VALUE);
+
         double[] size = new double[n];
         boolean[] frozen = new boolean[n];
 
@@ -28,7 +52,8 @@ final class FlexLengths {
 
         double initialFree = free(space, base, size, frozen);
 
-        while (true) {
+        // Every round freezes an item at least.
+        for (int round = 0; round < n; round++) {
             double sumFactors = 0;
             double sumScaled = 0;
             for (int i = 0; i < n; i++) {

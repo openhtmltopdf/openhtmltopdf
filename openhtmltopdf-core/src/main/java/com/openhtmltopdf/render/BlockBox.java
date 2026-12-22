@@ -814,13 +814,15 @@ public class BlockBox extends Box {
     }
 
     /**
-     * The min-content width with margins, borders and padding. Unlike
-     * {@link #getMinWidth()} it is that of the content, even with a specified width.
+     * The min-content and max-content widths with margins, borders and padding. Unlike
+     * {@link #getMinWidth()} and {@link #getMaxWidth()} they are those of the content,
+     * whatever width, min-width and max-width say.
      */
-    int calcContentMinWidth(LayoutContext c) {
+    int[] calcContentMinMaxWidth(LayoutContext c) {
         calcMinMaxWidth(c);
-        if (isReplaced() || getCSSWidth(c, true) == -1) {
-            return getMinWidth();
+        if (isReplaced() || isAnonymous() ||
+            (getCSSWidth(c, true) == -1 && getCSSMinWidth(c) == 0 && getStyle().isMaxWidthNone())) {
+            return new int[] { getMinWidth(), getMaxWidth() };
         }
 
         int savedMin = _minWidth;
@@ -832,7 +834,7 @@ public class BlockBox extends Box {
         } else if (getChildrenContentType() == ContentType.INLINE) {
             calcMinMaxWidthInlineChildren(c);
         }
-        int result = _minWidth;
+        int[] result = { _minWidth, _maxWidth };
         _minWidth = savedMin;
         _maxWidth = savedMax;
         return result;
