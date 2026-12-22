@@ -18,10 +18,9 @@ well-maintained or fully-featured, but it is much lighter, allowing it to run si
 e.g. none of our code pays any attention to JavaScript). As a result, some not-so-gentle massaging is required to
 achieve parity between the PDF output and what is seen in a web browser.
 
-Notably, the CSS grid layout scheme is not supported, and flexbox does not support `order` or wrapping columns.
-Oftentimes, a modern web page must be re-adapted to use older web design practices employing HTML tables or 'floating'
-inline blocks. Transparency is also not supported, so
-color codes utilizing alpha values or computed opacity will have to be re-formed to use an explicit RGB/HSL value.
+Flexbox is supported from version 1.4.0, with [some limits](https://github.com/openhtmltopdf/openhtmltopdf/wiki/Flexbox).
+CSS grid is not supported: a web page that uses it must be re-adapted to flexbox, HTML tables or 'floating' inline
+blocks.
 
 The native XML parser cannot interpret the full HTML specification. We recommend users to utilize
 the [Jsoup](https://jsoup.org/) library to pre-emptively parse the HTML file before passing a `Document` object to the
