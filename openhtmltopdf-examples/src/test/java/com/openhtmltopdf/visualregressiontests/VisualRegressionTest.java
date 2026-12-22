@@ -2301,6 +2301,30 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests flex rows: alignment, flexible lengths, wrapping, right to left and inline-flex.
+     */
+    @Test
+    public void testFlexboxRows() throws IOException {
+        assertTrue(vt.runTest("flexbox-rows", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests flex columns: alignment and flexible heights.
+     */
+    @Test
+    public void testFlexboxColumns() throws IOException {
+        assertTrue(vt.runTest("flexbox-columns", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests page breaks between flex lines and items, and inside items side by side.
+     */
+    @Test
+    public void testFlexboxPageBreaks() throws IOException {
+        assertTrue(vt.runTest("flexbox-page-breaks", TestSupport.WITH_FONT));
+    }
+
+    /**
      * Tests object-fit and object-position for images and PDF pages in img elements.
      */
     @Test

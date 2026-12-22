@@ -152,6 +152,13 @@ public class BlockBox extends Box {
 
     private boolean _isReplaced;
 
+    // Set by the FlexBox this box is an item of.
+    private boolean _flexItem = false;
+    private boolean _blockifiedInline = false;
+    private int _flexContentWidth = -1;
+    private int _flexX = 0;
+    private int _flexGapBefore = 0;
+
     public BlockBox() {
         super();
     }
@@ -752,6 +759,86 @@ public class BlockBox extends Box {
     }
 
     /**
+     * Whether this box is an item of a flex container. Its margins do not collapse, it
+     * is a formatting context of its own and its container sizes and places it.
+     */
+    public boolean isFlexItem() {
+        return _flexItem;
+    }
+
+    /**
+     * Whether this is the box of an inline element that is a block as a flex item.
+     */
+    public boolean isBlockifiedInline() {
+        return _blockifiedInline;
+    }
+
+    public void setBlockifiedInline(boolean blockifiedInline) {
+        _blockifiedInline = blockifiedInline;
+    }
+
+    void setFlexItem(boolean flexItem) {
+        _flexItem = flexItem;
+    }
+
+    /**
+     * @param width the content width that flex layout gives this item, whatever its
+     * style says, or -1.
+     */
+    void setFlexContentWidth(int width) {
+        _flexContentWidth = width;
+    }
+
+    /**
+     * Where {@link #initStaticPos} places this item of a column.
+     */
+    void setFlexColumnPosition(int x, int gapBefore) {
+        _flexX = x;
+        _flexGapBefore = gapBefore;
+    }
+
+    int getHorizontalMBP(CssContext c) {
+        RectPropertySet margin = getMargin(c);
+        BorderPropertySet border = getBorder(c);
+        RectPropertySet padding = getPadding(c);
+        return (int) margin.left() + (int) border.left() + (int) padding.left() +
+               (int) padding.right() + (int) border.right() + (int) margin.right();
+    }
+
+    int getVerticalMBP(CssContext c) {
+        RectPropertySet margin = getMargin(c);
+        BorderPropertySet border = getBorder(c);
+        RectPropertySet padding = getPadding(c);
+        return (int) margin.top() + (int) border.top() + (int) padding.top() +
+               (int) padding.bottom() + (int) border.bottom() + (int) margin.bottom();
+    }
+
+    /**
+     * The min-content width with margins, borders and padding. Unlike
+     * {@link #getMinWidth()} it is that of the content, even with a specified width.
+     */
+    int calcContentMinWidth(LayoutContext c) {
+        calcMinMaxWidth(c);
+        if (isReplaced() || getCSSWidth(c, true) == -1) {
+            return getMinWidth();
+        }
+
+        int savedMin = _minWidth;
+        int savedMax = _maxWidth;
+        _minWidth = _maxWidth = getHorizontalMBP(c);
+        ensureChildren(c);
+        if (getChildrenContentType() == ContentType.BLOCK) {
+            calcMinMaxWidthBlockChildren(c);
+        } else if (getChildrenContentType() == ContentType.INLINE) {
+            calcMinMaxWidthInlineChildren(c);
+        }
+        int result = _minWidth;
+        _minWidth = savedMin;
+        _maxWidth = savedMax;
+        return result;
+    }
+
+    /**
      * Resets this box so its parent can lay it out again on its own. A margin an
      * ancestor already collapsed into its own stays collapsed, as the ancestor does not
      * calculate its margins again; otherwise it would be counted twice.
@@ -808,6 +895,9 @@ public class BlockBox extends Box {
     protected void resolveAutoMargins(
             LayoutContext c, int cssWidth,
             RectPropertySet padding, BorderPropertySet border) {
+        if (_flexItem) {
+            return;
+        }
         int withoutMargins =
                 (int) border.left() + (int) padding.left() +
                         cssWidth +
@@ -1123,6 +1213,11 @@ public class BlockBox extends Box {
                 alignToStartInRtl(c, padding, border);
             }
 
+            if (_flexContentWidth >= 0) {
+                setContentWidth(_flexContentWidth);
+                setNeedShrinkToFitCalculation(false);
+            }
+
             setDimensionsCalculated(true);
         }
     }
@@ -1136,6 +1231,7 @@ public class BlockBox extends Box {
      */
     private void alignToStartInRtl(LayoutContext c, RectPropertySet padding, BorderPropertySet border) {
         if (isAnonymous() ||
+            _flexItem ||
             getStyle().isTableCell() ||
             !getStyle().isNeedAutoMarginResolution() ||
             getStyle().isIdent(CSSName.MARGIN_LEFT, IdentValue.AUTO) ||
@@ -1170,7 +1266,8 @@ public class BlockBox extends Box {
 
     private void calcExtraPageClearance(LayoutContext c) {
         if (c.isPageBreaksAllowed() &&
-                c.getExtraSpaceTop() > 0 && (getStyle().isSpecifiedAsBlock() || getStyle().isListItem())) {
+                c.getExtraSpaceTop() > 0 &&
+                (getStyle().isSpecifiedAsBlock() || getStyle().isListItem() || getStyle().isFlex())) {
             PageBox first = c.getRootLayer().getFirstPage(c, this);
             if (first != null && first.getTop() + c.getExtraSpaceTop() > getAbsY()) {
                 int diff = first.getTop() + c.getExtraSpaceTop() - getAbsY();
@@ -1298,7 +1395,7 @@ public class BlockBox extends Box {
             applyCSSMinMaxHeight(c);
         }
 
-        if (isRoot() || getStyle().establishesBFC()) {
+        if (isRoot() || _flexItem || getStyle().establishesBFC()) {
             if (getStyle().isAutoHeight()) {
                 int delta =
                         c.getBlockFormattingContext().getFloatManager().getClearDelta(
@@ -1359,7 +1456,7 @@ public class BlockBox extends Box {
      * See also {@link #checkPushBfc(LayoutContext)}
      */
     protected void checkPopBfc(LayoutContext c) {
-        if (isRoot() || getStyle().establishesBFC()) {
+        if (isRoot() || _flexItem || getStyle().establishesBFC()) {
             c.popBFC();
         }
     }
@@ -1370,7 +1467,7 @@ public class BlockBox extends Box {
      * See also {@link #checkPopBfc(LayoutContext)}
      */
     protected void checkPushBfc(LayoutContext c) {
-        if (isRoot() || getStyle().establishesBFC() || isMarginAreaRoot()) {
+        if (isRoot() || _flexItem || getStyle().establishesBFC() || isMarginAreaRoot()) {
             BlockFormattingContext bfc = new BlockFormattingContext(this, c);
             c.pushBFC(bfc);
         }
@@ -1754,13 +1851,20 @@ public class BlockBox extends Box {
     }
 
     protected boolean isMayCollapseMarginsWithChildren() {
-        return (! isRoot()) && getStyle().isMayCollapseMarginsWithChildren();
+        return (! isRoot()) && ! _flexItem && getStyle().isMayCollapseMarginsWithChildren();
     }
 
     // This will require a rethink if we ever truly layout incrementally
     // Should only ever collapse top margin and pick up collapsable
     // bottom margins by looking back up the tree.
     protected void collapseMargins(LayoutContext c) {
+        if (_flexItem) {
+            // The margins of a flex item collapse with nothing.
+            calcDimensions(c);
+            setTopMarginCalculated(true);
+            setBottomMarginCalculated(true);
+            return;
+        }
         if (! isTopMarginCalculated() || ! isBottomMarginCalculated()) {
             recalcMargin(c);
             RectPropertySet margin = getMargin(c);
@@ -1964,7 +2068,7 @@ public class BlockBox extends Box {
             }
         }
 
-        return style.asFloat(CSSName.MIN_HEIGHT) == 0 &&
+        return (style.isIdent(CSSName.MIN_HEIGHT, IdentValue.AUTO) || style.asFloat(CSSName.MIN_HEIGHT) == 0) &&
                 (isAutoHeight() || style.asFloat(CSSName.HEIGHT) == 0);
     }
 
@@ -2269,7 +2373,7 @@ public class BlockBox extends Box {
         }
     }
 
-    private void calcMinMaxWidthBlockChildren(LayoutContext c) {
+    protected void calcMinMaxWidthBlockChildren(LayoutContext c) {
         int childMinWidth = 0;
         int childMaxWidth = 0;
 
@@ -2316,7 +2420,7 @@ public class BlockBox extends Box {
             }
 
             if (child.getStyle().isFloated() || child.getStyle().isInlineBlock() ||
-                    child.getStyle().isInlineTable()) {
+                    child.getStyle().isInlineTable() || child.getStyle().isInlineFlex()) {
                 childMinWidth = Math.max(childMinWidth, noWrapRunWidth(c, noWrapRun, noWrapRunEnd));
                 noWrapRun = 0;
                 noWrapRunEnd = null;
@@ -2547,6 +2651,15 @@ public class BlockBox extends Box {
     }
 
     public void initStaticPos(LayoutContext c, BlockBox parent, int childOffset) {
+        if (_flexItem) {
+            int gap = FlexBox.truncateGap(
+                    c, parent.getAbsY() + parent.getTy() + childOffset, _flexGapBefore);
+            setX(_flexX);
+            setY(childOffset + gap);
+            // The caller only accounts for childOffset.
+            c.translate(_flexX, gap);
+            return;
+        }
         setX(0);
         setY(childOffset);
     }

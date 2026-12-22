@@ -299,7 +299,8 @@ public class InlineBoxing {
                    space.remainingWidth -= processOutOfFlowContent(
                            c, current.line, child, space.remainingWidth, pendingFloats);
                    
-               } else if (child.getStyle().isInlineBlock() || child.getStyle().isInlineTable()) {
+               } else if (child.getStyle().isInlineBlock() || child.getStyle().isInlineTable() ||
+                          child.getStyle().isInlineFlex()) {
                    startInlineBlock(c, box, initialY, breakAtLine, blockLayoutDirection, space, current, previous,
                         contentStart, openInlineBoxes, iBMap, minimumLineHeight, markerData, pendingFloats,
                         hasFirstLinePEs, lineOffset, child);

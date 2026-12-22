@@ -1,0 +1,35 @@
+<html>
+<head>
+<style>
+@page { size: 420px 420px; margin: 20px; }
+body { margin: 0; font: 12px/16px TestFont; }
+h2 { font-size: 12px; margin: 8px 0 3px; color: #246; }
+.f { display: flex; background: #dbe7f5; }
+.f > *, .i > * { background: #ffd9a8; border: 1px solid #a60; padding: 2px 4px; }
+.f .f { background: #c5e8c5; }
+p { margin: 6px 0; }
+.c { flex-direction: column; }
+.g { display: flex; gap: 8px; align-items: flex-start; }
+</style>
+</head>
+<body>
+<h2>justify-content in a column</h2>
+<div class="g"><div class="f c" style="height: 100px; justify-content: flex-start"><div>one</div><div>flex-start</div><div>three</div></div>
+<div class="f c" style="height: 100px; justify-content: center"><div>one</div><div>center</div><div>three</div></div>
+<div class="f c" style="height: 100px; justify-content: flex-end"><div>one</div><div>flex-end</div><div>three</div></div>
+<div class="f c" style="height: 100px; justify-content: space-between"><div>one</div><div>space-between</div><div>three</div></div>
+<div class="f c" style="height: 100px; justify-content: space-evenly"><div>one</div><div>space-evenly</div><div>three</div></div>
+</div>
+<h2>align-items in a column</h2>
+<div class="g"><div class="f c" style="align-items: stretch; gap: 3px; flex: 1"><div>stretch</div><div>two two</div></div>
+<div class="f c" style="align-items: flex-start; gap: 3px; flex: 1"><div>flex-start</div><div>two two</div></div>
+<div class="f c" style="align-items: center; gap: 3px; flex: 1"><div>center</div><div>two two</div></div>
+<div class="f c" style="align-items: flex-end; gap: 3px; flex: 1"><div>flex-end</div><div>two two</div></div>
+</div>
+<h2>flex: 1 fills the height, column-reverse, footer at the bottom</h2>
+<div class="g"><div class="f c" style="height: 110px"><div>head</div><div style="flex: 1">flex: 1</div><div>foot</div></div>
+<div class="f c" style="flex-direction: column-reverse; gap: 4px"><div>one</div><div>two</div><div>three</div></div>
+<div class="f c" style="min-height: 110px"><div>text</div><div style="margin-top: auto">bottom</div></div>
+<div class="f c" style="height: 110px"><div style="flex: 1">1</div><div class="f" style="flex: 2; align-items: center"><div>centred</div></div></div></div>
+</body>
+</html>

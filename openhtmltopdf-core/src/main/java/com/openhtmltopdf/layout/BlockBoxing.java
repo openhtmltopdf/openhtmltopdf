@@ -482,7 +482,7 @@ public class BlockBoxing {
         return !(style.isTable() || style.isInlineTable() || style.isTableCell() ||
                  style.isTableRow() || style.isTableSection() || style.isTableCaption() ||
                  style.isFloated() || style.isAbsolute() || style.isFixed() ||
-                 style.isInlineBlock());
+                 style.isInlineBlock() || style.isInlineFlex());
     }
 
     private static void layoutBlockChild(

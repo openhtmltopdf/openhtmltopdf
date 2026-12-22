@@ -18,8 +18,9 @@ well-maintained or fully-featured, but it is much lighter, allowing it to run si
 e.g. none of our code pays any attention to JavaScript). As a result, some not-so-gentle massaging is required to
 achieve parity between the PDF output and what is seen in a web browser.
 
-Notably, the CSS flex box and grid layout schemes are not supported. Oftentimes, a modern web page must be re-adapted to
-use older web design practices employing HTML tables or 'floating' inline blocks. Transparency is also not supported, so
+Notably, the CSS grid layout scheme is not supported, and flex box only without `order` and wrapping columns.
+Oftentimes, a modern web page must be re-adapted to use older web design practices employing HTML tables or 'floating'
+inline blocks. Transparency is also not supported, so
 color codes utilizing alpha values or computed opacity will have to be re-formed to use an explicit RGB/HSL value.
 
 The native XML parser cannot interpret the full HTML specification. We recommend users to utilize
@@ -153,8 +154,8 @@ from [neoFlyingSaucer](https://github.com/danfickle/neoflyingsaucer)
 + You should be able to use it on Google App Engine (Java 8 or greater
   environment). [Let us know your experience](https://github.com/danfickle/openhtmltopdf/issues/179).
 + <s>Flowing columns are not implemented.</s> Implemented in RC12.
-+ No, it's not a web browser. Specifically, it does not run javascript or implement many modern standards such as flex
-  and grid layout.
++ No, it's not a web browser. Specifically, it does not run javascript or implement many modern standards such as
+  grid layout.
 
 ## TEST CASES
 

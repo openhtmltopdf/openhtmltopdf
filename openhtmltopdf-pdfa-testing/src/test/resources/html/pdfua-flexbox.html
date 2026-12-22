@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="EN-US">
+<head>
+  <title>Fictional Garden Club: structure example</title>
+  <meta name="subject" content="PDF/UA flexbox"/>
+  <meta name="author" content="Fictional Garden Club"/>
+  <meta name="description" content="Flex containers and their items"/>
+  <style>
+  @page { margin: 30px 20px 60px 20px; }
+  body { margin: 0; font-family: 'TestFont'; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <ul style="display: flex; gap: 10px; list-style: none"><li>nav one</li><li><a href="#t">nav two</a></li></ul>
+  <ul><li style="display: flex; justify-content: space-between"><span>label</span><b>value</b></li><li>plain item</li></ul>
+  <div style="display: flex; flex-wrap: wrap; gap: 5px"><h1 id="t">Heading</h1><p>Paragraph with <span style="display: inline-flex; gap: 2px"><b>inline</b><i>flex</i></span> in it.</p>bare text<a href="#t">link item</a><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAHElEQVR4nGP4sM8RjpTjp8ERAxUlkDnIiqgoAQDh82DhFUXpLQAAAABJRU5ErkJggg==" width="8" height="8" alt="Icon"/></div>
+  <div style="display: flex; flex-direction: column-reverse"><p>first in the document</p><p>second in the document</p></div>
+  <table><tr><th>h1</th><th style="display: flex; justify-content: center"><span>h2</span></th></tr><tr><td style="display: flex"><div>a1</div><div>more</div></td><td>a2</td></tr></table>
+  <table style="display: flex"><tr><td>a1</td><td>a2</td></tr><tr><td>b1</td><td>b2</td></tr></table>
+  <table><tr style="display: flex"><td>a1</td><td>a2</td></tr><tr><td>b1</td><td>b2</td></tr></table>
+  <table><tbody style="display: flex"><tr><td>a1</td><td>a2</td></tr><tr><td>b1</td><td>b2</td></tr></tbody></table>
+  <div style="display: flex"><table><tr><td>a1</td><td>a2</td></tr></table><div>beside</div></div>
+</body>
+</html>

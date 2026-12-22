@@ -35,6 +35,7 @@ import com.openhtmltopdf.css.parser.property.BoxShadowPropertyBuilder;
 import com.openhtmltopdf.css.parser.property.BorderSpacingPropertyBuilder;
 import com.openhtmltopdf.css.parser.property.ContentPropertyBuilder;
 import com.openhtmltopdf.css.parser.property.CounterPropertyBuilder;
+import com.openhtmltopdf.css.parser.property.FlexPropertyBuilders;
 import com.openhtmltopdf.css.parser.property.FontPropertyBuilder;
 import com.openhtmltopdf.css.parser.property.ListStylePropertyBuilder;
 import com.openhtmltopdf.css.parser.property.LogicalPropertyBuilders;
@@ -518,6 +519,96 @@ public final class CSSName implements Comparable<CSSName> {
                     new PrimitivePropertyBuilders.ColumnCount()
             );
     
+    public final static CSSName FLEX_DIRECTION =
+            addProperty(
+                    "flex-direction",
+                    PRIMITIVE,
+                    "row",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.FlexDirection()
+            );
+
+    public final static CSSName FLEX_WRAP =
+            addProperty(
+                    "flex-wrap",
+                    PRIMITIVE,
+                    "nowrap",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.FlexWrap()
+            );
+
+    public final static CSSName FLEX_GROW =
+            addProperty(
+                    "flex-grow",
+                    PRIMITIVE,
+                    "0",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.FlexFactor()
+            );
+
+    public final static CSSName FLEX_SHRINK =
+            addProperty(
+                    "flex-shrink",
+                    PRIMITIVE,
+                    "1",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.FlexFactor()
+            );
+
+    public final static CSSName FLEX_BASIS =
+            addProperty(
+                    "flex-basis",
+                    PRIMITIVE,
+                    "auto",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.FlexBasis()
+            );
+
+    public final static CSSName JUSTIFY_CONTENT =
+            addProperty(
+                    "justify-content",
+                    PRIMITIVE,
+                    "normal",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.JustifyContent()
+            );
+
+    public final static CSSName ALIGN_ITEMS =
+            addProperty(
+                    "align-items",
+                    PRIMITIVE,
+                    "normal",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.AlignItems()
+            );
+
+    public final static CSSName ALIGN_SELF =
+            addProperty(
+                    "align-self",
+                    PRIMITIVE,
+                    "auto",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.AlignSelf()
+            );
+
+    public final static CSSName ALIGN_CONTENT =
+            addProperty(
+                    "align-content",
+                    PRIMITIVE,
+                    "normal",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.AlignContent()
+            );
+
+    public final static CSSName ROW_GAP =
+            addProperty(
+                    "row-gap",
+                    PRIMITIVE,
+                    "normal",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.Gap()
+            );
+
     public final static CSSName COLUMN_GAP =
             addProperty(
                     "column-gap",
@@ -840,7 +931,7 @@ public final class CSSName implements Comparable<CSSName> {
             addProperty(
                     "min-height",
                     PRIMITIVE,
-                    "0",
+                    "auto",
                     NOT_INHERITED,
                     new PrimitivePropertyBuilders.MinHeight()
             );
@@ -853,7 +944,7 @@ public final class CSSName implements Comparable<CSSName> {
             addProperty(
                     "min-width",
                     PRIMITIVE,
-                    "0",
+                    "auto",
                     NOT_INHERITED,
                     new PrimitivePropertyBuilders.MinWidth()
             );
@@ -2052,6 +2143,33 @@ public final class CSSName implements Comparable<CSSName> {
                     "0",
                     INHERITS,
                     new BorderSpacingPropertyBuilder()
+            );
+
+    public final static CSSName FLEX_SHORTHAND =
+            addProperty(
+                    "flex",
+                    SHORTHAND,
+                    "0 1 auto",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.Flex()
+            );
+
+    public final static CSSName FLEX_FLOW_SHORTHAND =
+            addProperty(
+                    "flex-flow",
+                    SHORTHAND,
+                    "row nowrap",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.FlexFlow()
+            );
+
+    public final static CSSName GAP_SHORTHAND =
+            addProperty(
+                    "gap",
+                    SHORTHAND,
+                    "normal",
+                    NOT_INHERITED,
+                    new FlexPropertyBuilders.GapShorthand()
             );
 
     /**
