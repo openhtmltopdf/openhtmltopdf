@@ -1,0 +1,64 @@
+<html><head><meta charset="utf-8"/><style>@page { size: 640px 9000px; margin: 20px; }
+html, body { margin: 0; padding: 0; }
+body { font: 12px/16px TestFont; width: 600px; }
+p { margin: 12px 0; }
+.f { display: flex; background: #dbe7f5; margin-bottom: 8px; }
+.i { display: inline-flex; background: #dbe7f5; }
+.f > *, .i > * { background: #ffd9a8; }
+.b { border: 2px solid #333; padding: 3px 5px; }
+.f .f { margin-bottom: 0; background: #c5e8c5; }
+</style></head><body>
+<div class="f" id="f1" style="justify-content: flex-start"><div id="f1-1" style="">one</div><div id="f1-2" style="">twice</div><div id="f1-3" style="">three</div></div>
+<div class="f" id="f2" style="justify-content: flex-start; flex-direction: row-reverse; gap: 7px"><div id="f2-1" style="">one</div><div id="f2-2" style="">twice</div><div id="f2-3" style="">three</div></div>
+<div class="f" id="f3" style="justify-content: flex-start; direction: rtl"><div id="f3-1" style="">one</div><div id="f3-2" style="">twice</div><div id="f3-3" style="">three</div></div>
+<div class="f" id="f4" style="justify-content: flex-start; width: 60px"><div id="f4-1" style="">one</div><div id="f4-2" style="">twice</div><div id="f4-3" style="">three</div></div>
+<div class="f" id="f5" style="justify-content: flex-end"><div id="f5-1" style="">one</div><div id="f5-2" style="">twice</div><div id="f5-3" style="">three</div></div>
+<div class="f" id="f6" style="justify-content: flex-end; flex-direction: row-reverse; gap: 7px"><div id="f6-1" style="">one</div><div id="f6-2" style="">twice</div><div id="f6-3" style="">three</div></div>
+<div class="f" id="f7" style="justify-content: flex-end; direction: rtl"><div id="f7-1" style="">one</div><div id="f7-2" style="">twice</div><div id="f7-3" style="">three</div></div>
+<div class="f" id="f8" style="justify-content: flex-end; width: 60px"><div id="f8-1" style="">one</div><div id="f8-2" style="">twice</div><div id="f8-3" style="">three</div></div>
+<div class="f" id="f9" style="justify-content: start"><div id="f9-1" style="">one</div><div id="f9-2" style="">twice</div><div id="f9-3" style="">three</div></div>
+<div class="f" id="f10" style="justify-content: start; flex-direction: row-reverse; gap: 7px"><div id="f10-1" style="">one</div><div id="f10-2" style="">twice</div><div id="f10-3" style="">three</div></div>
+<div class="f" id="f11" style="justify-content: start; direction: rtl"><div id="f11-1" style="">one</div><div id="f11-2" style="">twice</div><div id="f11-3" style="">three</div></div>
+<div class="f" id="f12" style="justify-content: start; width: 60px"><div id="f12-1" style="">one</div><div id="f12-2" style="">twice</div><div id="f12-3" style="">three</div></div>
+<div class="f" id="f13" style="justify-content: end"><div id="f13-1" style="">one</div><div id="f13-2" style="">twice</div><div id="f13-3" style="">three</div></div>
+<div class="f" id="f14" style="justify-content: end; flex-direction: row-reverse; gap: 7px"><div id="f14-1" style="">one</div><div id="f14-2" style="">twice</div><div id="f14-3" style="">three</div></div>
+<div class="f" id="f15" style="justify-content: end; direction: rtl"><div id="f15-1" style="">one</div><div id="f15-2" style="">twice</div><div id="f15-3" style="">three</div></div>
+<div class="f" id="f16" style="justify-content: end; width: 60px"><div id="f16-1" style="">one</div><div id="f16-2" style="">twice</div><div id="f16-3" style="">three</div></div>
+<div class="f" id="f17" style="justify-content: left"><div id="f17-1" style="">one</div><div id="f17-2" style="">twice</div><div id="f17-3" style="">three</div></div>
+<div class="f" id="f18" style="justify-content: left; flex-direction: row-reverse; gap: 7px"><div id="f18-1" style="">one</div><div id="f18-2" style="">twice</div><div id="f18-3" style="">three</div></div>
+<div class="f" id="f19" style="justify-content: left; direction: rtl"><div id="f19-1" style="">one</div><div id="f19-2" style="">twice</div><div id="f19-3" style="">three</div></div>
+<div class="f" id="f20" style="justify-content: left; width: 60px"><div id="f20-1" style="">one</div><div id="f20-2" style="">twice</div><div id="f20-3" style="">three</div></div>
+<div class="f" id="f21" style="justify-content: right"><div id="f21-1" style="">one</div><div id="f21-2" style="">twice</div><div id="f21-3" style="">three</div></div>
+<div class="f" id="f22" style="justify-content: right; flex-direction: row-reverse; gap: 7px"><div id="f22-1" style="">one</div><div id="f22-2" style="">twice</div><div id="f22-3" style="">three</div></div>
+<div class="f" id="f23" style="justify-content: right; direction: rtl"><div id="f23-1" style="">one</div><div id="f23-2" style="">twice</div><div id="f23-3" style="">three</div></div>
+<div class="f" id="f24" style="justify-content: right; width: 60px"><div id="f24-1" style="">one</div><div id="f24-2" style="">twice</div><div id="f24-3" style="">three</div></div>
+<div class="f" id="f25" style="justify-content: center"><div id="f25-1" style="">one</div><div id="f25-2" style="">twice</div><div id="f25-3" style="">three</div></div>
+<div class="f" id="f26" style="justify-content: center; flex-direction: row-reverse; gap: 7px"><div id="f26-1" style="">one</div><div id="f26-2" style="">twice</div><div id="f26-3" style="">three</div></div>
+<div class="f" id="f27" style="justify-content: center; direction: rtl"><div id="f27-1" style="">one</div><div id="f27-2" style="">twice</div><div id="f27-3" style="">three</div></div>
+<div class="f" id="f28" style="justify-content: center; width: 60px"><div id="f28-1" style="">one</div><div id="f28-2" style="">twice</div><div id="f28-3" style="">three</div></div>
+<div class="f" id="f29" style="justify-content: space-between"><div id="f29-1" style="">one</div><div id="f29-2" style="">twice</div><div id="f29-3" style="">three</div></div>
+<div class="f" id="f30" style="justify-content: space-between; flex-direction: row-reverse; gap: 7px"><div id="f30-1" style="">one</div><div id="f30-2" style="">twice</div><div id="f30-3" style="">three</div></div>
+<div class="f" id="f31" style="justify-content: space-between; direction: rtl"><div id="f31-1" style="">one</div><div id="f31-2" style="">twice</div><div id="f31-3" style="">three</div></div>
+<div class="f" id="f32" style="justify-content: space-between; width: 60px"><div id="f32-1" style="">one</div><div id="f32-2" style="">twice</div><div id="f32-3" style="">three</div></div>
+<div class="f" id="f33" style="justify-content: space-around"><div id="f33-1" style="">one</div><div id="f33-2" style="">twice</div><div id="f33-3" style="">three</div></div>
+<div class="f" id="f34" style="justify-content: space-around; flex-direction: row-reverse; gap: 7px"><div id="f34-1" style="">one</div><div id="f34-2" style="">twice</div><div id="f34-3" style="">three</div></div>
+<div class="f" id="f35" style="justify-content: space-around; direction: rtl"><div id="f35-1" style="">one</div><div id="f35-2" style="">twice</div><div id="f35-3" style="">three</div></div>
+<div class="f" id="f36" style="justify-content: space-around; width: 60px"><div id="f36-1" style="">one</div><div id="f36-2" style="">twice</div><div id="f36-3" style="">three</div></div>
+<div class="f" id="f37" style="justify-content: space-evenly"><div id="f37-1" style="">one</div><div id="f37-2" style="">twice</div><div id="f37-3" style="">three</div></div>
+<div class="f" id="f38" style="justify-content: space-evenly; flex-direction: row-reverse; gap: 7px"><div id="f38-1" style="">one</div><div id="f38-2" style="">twice</div><div id="f38-3" style="">three</div></div>
+<div class="f" id="f39" style="justify-content: space-evenly; direction: rtl"><div id="f39-1" style="">one</div><div id="f39-2" style="">twice</div><div id="f39-3" style="">three</div></div>
+<div class="f" id="f40" style="justify-content: space-evenly; width: 60px"><div id="f40-1" style="">one</div><div id="f40-2" style="">twice</div><div id="f40-3" style="">three</div></div>
+<div class="f" id="f41" style="justify-content: stretch"><div id="f41-1" style="">one</div><div id="f41-2" style="">twice</div><div id="f41-3" style="">three</div></div>
+<div class="f" id="f42" style="justify-content: stretch; flex-direction: row-reverse; gap: 7px"><div id="f42-1" style="">one</div><div id="f42-2" style="">twice</div><div id="f42-3" style="">three</div></div>
+<div class="f" id="f43" style="justify-content: stretch; direction: rtl"><div id="f43-1" style="">one</div><div id="f43-2" style="">twice</div><div id="f43-3" style="">three</div></div>
+<div class="f" id="f44" style="justify-content: stretch; width: 60px"><div id="f44-1" style="">one</div><div id="f44-2" style="">twice</div><div id="f44-3" style="">three</div></div>
+<div class="f" id="f45" style="justify-content: normal"><div id="f45-1" style="">one</div><div id="f45-2" style="">twice</div><div id="f45-3" style="">three</div></div>
+<div class="f" id="f46" style="justify-content: normal; flex-direction: row-reverse; gap: 7px"><div id="f46-1" style="">one</div><div id="f46-2" style="">twice</div><div id="f46-3" style="">three</div></div>
+<div class="f" id="f47" style="justify-content: normal; direction: rtl"><div id="f47-1" style="">one</div><div id="f47-2" style="">twice</div><div id="f47-3" style="">three</div></div>
+<div class="f" id="f48" style="justify-content: normal; width: 60px"><div id="f48-1" style="">one</div><div id="f48-2" style="">twice</div><div id="f48-3" style="">three</div></div>
+<div class="f" id="f49" style=""><div id="f49-1" style="margin-left: auto">a</div><div id="f49-2" style="">b</div></div>
+<div class="f" id="f50" style=""><div id="f50-1" style="margin: auto">a</div><div id="f50-2" style="margin-right: auto">b</div></div>
+<div class="f" id="f51" style="direction: rtl"><div id="f51-1" style="margin-left: auto">a</div><div id="f51-2" style="">b</div></div>
+<div class="f" id="f52" style="direction: rtl; flex-direction: row-reverse"><div id="f52-1" style="">one</div><div id="f52-2" style="">twice</div><div id="f52-3" style="">three</div></div>
+
+</body></html>

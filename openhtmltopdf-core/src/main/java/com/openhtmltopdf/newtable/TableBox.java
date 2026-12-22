@@ -51,6 +51,7 @@ public class TableBox extends BlockBox {
     private BorderPropertySet _collapsedOuterBorder = BorderPropertySet.EMPTY_BORDER;
     private int[] _columnPos;
     private TableLayout _tableLayout;
+    private int _contentMinWidth = -1;
 
     private List<TableColumn> _styleColumns;
 
@@ -159,6 +160,15 @@ public class TableBox extends BlockBox {
         } else {
             _tableLayout = new FixedTableLayout(this);
         }
+    }
+
+    /**
+     * @return the least width the cells need, with margins, borders and padding, whatever
+     * the width of the table says. With table-layout: fixed it is that of the table.
+     */
+    public int calcCellsMinWidth(LayoutContext c) {
+        calcMinMaxWidth(c);
+        return _contentMinWidth >= 0 ? _contentMinWidth : getMinWidth();
     }
 
     @Override
@@ -1747,6 +1757,8 @@ public class TableBox extends BlockBox {
             int bs = table.marginsBordersPaddingAndSpacing(c, true);
             minWidth += bs;
             maxWidth += bs;
+
+            table._contentMinWidth = (int) Math.min(minWidth, Length.MAX_WIDTH);
 
             Length tw = table.getStyle().asLength(c, CSSName.WIDTH);
             if (tw.isFixed() && tw.value() > 0) {

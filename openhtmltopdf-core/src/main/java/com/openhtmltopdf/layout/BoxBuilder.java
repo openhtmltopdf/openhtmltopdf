@@ -65,6 +65,7 @@ import com.openhtmltopdf.render.AnonymousBlockBox;
 import com.openhtmltopdf.render.BlockBox;
 import com.openhtmltopdf.render.Box;
 import com.openhtmltopdf.render.FloatedBoxData;
+import com.openhtmltopdf.render.FlexBox;
 import com.openhtmltopdf.render.FlowingColumnBox;
 import com.openhtmltopdf.render.FlowingColumnContainerBox;
 import com.openhtmltopdf.render.InlineBox;
@@ -112,6 +113,8 @@ public class BoxBuilder {
         BlockBox result;
         if (style.isTable() || style.isInlineTable()) {
             result = new TableBox();
+        } else if (style.isFlexContainer()) {
+            result = new FlexBox();
         } else {
             result = new BlockBox();
         }
@@ -145,6 +148,11 @@ public class BoxBuilder {
         }
 
         createChildren(c, parent, parent.getElement(), children, info, false);
+
+        if (parent instanceof FlexBox) {
+            // Text straight in a flex container is wrapped in anonymous items.
+            info.setContainsBlockLevelContent(true);
+        }
 
         boolean parentIsNestingTableContent = isNestingTableContent(parentStyle.getIdent(
                 CSSName.DISPLAY));
@@ -1004,6 +1012,12 @@ public class BoxBuilder {
     public static void insertGeneratedContent(
             LayoutContext c, Element element, CalculatedStyle parentStyle,
             String peName, List<Styleable> children, ChildBoxInfo info) {
+        insertGeneratedContent(c, element, parentStyle, peName, children, info, false);
+    }
+
+    private static void insertGeneratedContent(
+            LayoutContext c, Element element, CalculatedStyle parentStyle,
+            String peName, List<Styleable> children, ChildBoxInfo info, boolean flexItem) {
 
         CascadedStyle peStyle = c.getCss().getPseudoElementStyle(element, peName);
 
@@ -1029,6 +1043,10 @@ public class BoxBuilder {
                     calculatedStyle.isTableSection()) {
 
                     calculatedStyle = parentStyle.createAnonymousStyle(IdentValue.BLOCK);
+                }
+
+                if (flexItem) {
+                    calculatedStyle = FlexBox.blockify(calculatedStyle);
                 }
 
                 c.resolveCounters(calculatedStyle);
@@ -1229,11 +1247,15 @@ public class BoxBuilder {
             } else if (style.isTableCell()) {
                 info.setContainsTableContent(true);
                 result = new TableCellBox();
+            } else if (style.isFlexContainer()) {
+                result = new FlexBox();
             } else {
                 result = new BlockBox();
             }
             result.setFloatedBoxData(new FloatedBoxData());
             return result;
+        } else if (style.isFlexContainer()) {
+            return new FlexBox();
         } else if (style.isSpecifiedAsBlock()) {
             return new BlockBox();
         } else if (! generated && (style.isTable() || style.isInlineTable())) {
@@ -1376,6 +1398,30 @@ public class BoxBuilder {
                ("img".equals(tag) && element.getAttribute("fs-ignore").equals("true"));
     }
 
+    /**
+     * A table or row group element with display: flex keeps its place in the table.
+     * Browsers make it a flex container, with an anonymous table around the content of
+     * each item. That mostly looks like the table, but splits its structure, which tagged
+     * PDF needs. Rows and cells may be flex containers.
+     */
+    private static CalculatedStyle keepTableStructure(Element element, CalculatedStyle style) {
+        if (!style.isFlexContainer()) {
+            return style;
+        }
+        switch (element.getNodeName()) {
+        case "table":
+            return style.overrideStyle(style.isInlineFlex() ? IdentValue.INLINE_TABLE : IdentValue.TABLE);
+        case "thead":
+            return style.overrideStyle(IdentValue.TABLE_HEADER_GROUP);
+        case "tbody":
+            return style.overrideStyle(IdentValue.TABLE_ROW_GROUP);
+        case "tfoot":
+            return style.overrideStyle(IdentValue.TABLE_FOOTER_GROUP);
+        default:
+            return style;
+        }
+    }
+
     private static void createElementChild(
             LayoutContext c,
             Element parent,
@@ -1395,6 +1441,15 @@ public class BoxBuilder {
         }
 
         resolveElementCounters(c, working, element, style);
+
+        style = keepTableStructure(element, style);
+
+        boolean blockifiedInline = false;
+        if (blockParent instanceof FlexBox) {
+            boolean inline = style.isInline();
+            style = FlexBox.blockify(style);
+            blockifiedInline = inline && !style.isInline();
+        }
 
         if (style.isIdent(CSSName.DISPLAY, IdentValue.TABLE_COLUMN) ||
             style.isIdent(CSSName.DISPLAY, IdentValue.TABLE_COLUMN_GROUP)) {
@@ -1436,7 +1491,7 @@ public class BoxBuilder {
         if (style.isInline()) {
             createInlineChildren(c, parent, children, info, context, element);
         } else {
-            child = createChildBlockBox(c, info, element, style);
+            child = createChildBlockBox(c, info, element, style, blockifiedInline);
         }
 
         if (child != null) {
@@ -1478,7 +1533,8 @@ public class BoxBuilder {
     }
 
     private static Styleable createChildBlockBox(
-            LayoutContext c, ChildBoxInfo info, Element element, CalculatedStyle style) {
+            LayoutContext c, ChildBoxInfo info, Element element, CalculatedStyle style,
+            boolean blockifiedInline) {
 
         Styleable child;
 
@@ -1515,6 +1571,7 @@ public class BoxBuilder {
         }
 
         BlockBox block = (BlockBox) child;
+        block.setBlockifiedInline(blockifiedInline);
 
         if (block.getStyle().mayHaveFirstLine()) {
             block.setFirstLineStyle(c.getCss().getPseudoElementStyle(element,
@@ -1634,9 +1691,15 @@ public class BoxBuilder {
 
         SharedContext sharedContext = c.getSharedContext();
         CalculatedStyle parentStyle = sharedContext.getStyle(parent);
+        if (blockParent != null && blockParent.isBlockifiedInline()) {
+            // An inline element that is a flex item is a block: its text must not get
+            // the borders and padding of the element once more.
+            parentStyle = blockParent.getStyle();
+        }
 
         int beforeStart = children.size();
-        insertGeneratedContent(c, parent, parentStyle, "before", children, info);
+        insertGeneratedContent(
+                c, parent, parentStyle, "before", children, info, blockParent instanceof FlexBox);
 
         // ::before content is the first child of an inline element, so the element
         // (its border, background and padding) has to start before it.
@@ -1700,7 +1763,8 @@ public class BoxBuilder {
         }
 
         int afterStart = children.size();
-        insertGeneratedContent(c, parent, parentStyle, "after", children, info);
+        insertGeneratedContent(
+                c, parent, parentStyle, "after", children, info, blockParent instanceof FlexBox);
 
         // Likewise ::after content is the last child of an inline element.
         if (inline && children.size() > afterStart &&

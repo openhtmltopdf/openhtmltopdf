@@ -172,6 +172,20 @@ public class SemanticTaggingTester {
     }
 
     @Test
+    public void testFlexContainersAreTaggedAsTheirElements() throws Exception {
+        assertTrue(run("pdfua-flexbox"));
+        List<String> tags = structureTypes("pdfua-flexbox");
+        assertEquals("a table element stays a table with display: flex", 5,
+                tags.stream().filter("Table"::equals).count());
+        assertEquals(9, tags.stream().filter("TR"::equals).count());
+        assertEquals(2, tags.stream().filter("TH"::equals).count());
+        assertEquals(16, tags.stream().filter("TD"::equals).count());
+        assertEquals("list items stay list items", 4, tags.stream().filter("LI"::equals).count());
+        assertEquals(1, tags.stream().filter("H1"::equals).count());
+        assertEquals(Collections.singletonList("Icon"), figureAlts("pdfua-flexbox"));
+    }
+
+    @Test
     public void testTableShapesAroundATableElementAreTagged() throws Exception {
         assertTrue(run("pdfua-table-shapes"));
         List<String> tags = structureTypes("pdfua-table-shapes");

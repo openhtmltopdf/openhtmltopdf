@@ -266,7 +266,7 @@ public class CalculatedStyle {
         ret._parent = this._parent;
         System.arraycopy(this._derivedValuesById, 0, ret._derivedValuesById, 0, ret._derivedValuesById.length);
 
-        init(matched);
+        ret.init(matched);
 
         return ret;
     }
@@ -1268,6 +1268,18 @@ public class CalculatedStyle {
         return isIdent(CSSName.DISPLAY, IdentValue.NONE);
     }
 
+    public boolean isFlex() {
+        return isIdent(CSSName.DISPLAY, IdentValue.FLEX);
+    }
+
+    public boolean isInlineFlex() {
+        return isIdent(CSSName.DISPLAY, IdentValue.INLINE_FLEX);
+    }
+
+    public boolean isFlexContainer() {
+        return isFlex() || isInlineFlex();
+    }
+
     public boolean isSpecifiedAsBlock() {
         return isIdent(CSSName.DISPLAY, IdentValue.BLOCK);
     }
@@ -1282,6 +1294,7 @@ public class CalculatedStyle {
             } else {
                 return display == IdentValue.BLOCK || display == IdentValue.LIST_ITEM ||
                         display == IdentValue.RUN_IN || display == IdentValue.INLINE_BLOCK ||
+                        display == IdentValue.FLEX || display == IdentValue.INLINE_FLEX ||
                         display == IdentValue.TABLE || display == IdentValue.INLINE_TABLE;
             }
         }
@@ -1293,12 +1306,12 @@ public class CalculatedStyle {
         } else {
             IdentValue display = getIdent(CSSName.DISPLAY);
             return display == IdentValue.INLINE || display == IdentValue.INLINE_BLOCK ||
-                    display == IdentValue.INLINE_TABLE;
+                    display == IdentValue.INLINE_TABLE || display == IdentValue.INLINE_FLEX;
         }
     }
 
     public boolean isNeedAutoMarginResolution() {
-        return ! (isAbsolute() || isFixed() || isFloated() || isInlineBlock());
+        return ! (isAbsolute() || isFixed() || isFloated() || isInlineBlock() || isInlineFlex());
     }
 
     public boolean isAbsolute() {
@@ -1398,6 +1411,7 @@ public class CalculatedStyle {
 
             return isFloated() ||
                     position == IdentValue.ABSOLUTE || position == IdentValue.FIXED ||
+                    display == IdentValue.FLEX || display == IdentValue.INLINE_FLEX ||
                     display == IdentValue.INLINE_BLOCK || display == IdentValue.TABLE_CELL ||
                     ! isIdent(CSSName.OVERFLOW, IdentValue.VISIBLE);
         }
@@ -1480,6 +1494,7 @@ public class CalculatedStyle {
     public boolean isOverflowApplies() {
         IdentValue display = getIdent(CSSName.DISPLAY);
         return display == IdentValue.BLOCK || display == IdentValue.LIST_ITEM ||
+                display == IdentValue.FLEX || display == IdentValue.INLINE_FLEX ||
                 display == IdentValue.TABLE || display == IdentValue.INLINE_BLOCK ||
                 display == IdentValue.TABLE_CELL;
     }
@@ -1510,7 +1525,7 @@ public class CalculatedStyle {
     }
     
     public boolean hasColumns() {
-        return !isIdent(CSSName.COLUMN_COUNT, IdentValue.AUTO) && asFloat(CSSName.COLUMN_COUNT) > 1;
+        return !isFlexContainer() && !isIdent(CSSName.COLUMN_COUNT, IdentValue.AUTO) && asFloat(CSSName.COLUMN_COUNT) > 1;
     }
     
     public int columnCount() {
@@ -1632,11 +1647,11 @@ public class CalculatedStyle {
 
     public boolean isMayCollapseMarginsWithChildren() {
         return isIdent(CSSName.OVERFLOW, IdentValue.VISIBLE) &&
-                ! (isFloated() || isAbsolute() || isFixed() || isInlineBlock());
+                ! (isFloated() || isAbsolute() || isFixed() || isInlineBlock() || isFlexContainer());
     }
 
     public boolean isAbsFixedOrInlineBlockEquiv() {
-        return isAbsolute() || isFixed() || isInlineBlock() || isInlineTable();
+        return isAbsolute() || isFixed() || isInlineBlock() || isInlineTable() || isInlineFlex();
     }
 
     public boolean isMaxWidthNone() {
@@ -1679,6 +1694,9 @@ public class CalculatedStyle {
     }
 
     public int getMinWidth(CssContext c, int cbWidth) {
+        if (isIdent(CSSName.MIN_WIDTH, IdentValue.AUTO)) {
+            return 0;
+        }
         return (int) getFloatPropertyProportionalTo(CSSName.MIN_WIDTH, cbWidth, c);
     }
 
@@ -1687,6 +1705,9 @@ public class CalculatedStyle {
     }
 
     public int getMinHeight(CssContext c, int cbHeight) {
+        if (isIdent(CSSName.MIN_HEIGHT, IdentValue.AUTO)) {
+            return 0;
+        }
         return (int) getFloatPropertyProportionalTo(CSSName.MIN_HEIGHT, cbHeight, c);
     }
 
@@ -1875,7 +1896,7 @@ public class CalculatedStyle {
     }
 
     public boolean isCanBeShrunkToFit() {
-        return isInlineBlock() || isFloated() || isAbsolute() || isFixed();
+        return isInlineBlock() || isInlineFlex() || isFloated() || isAbsolute() || isFixed();
     }
     
     public boolean isDirectionLTR() {

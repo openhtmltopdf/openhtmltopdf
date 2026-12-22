@@ -1,0 +1,48 @@
+<html>
+<head>
+<style>
+@page { size: 420px 780px; margin: 20px; }
+body { margin: 0; font: 12px/16px TestFont; }
+h2 { font-size: 12px; margin: 8px 0 3px; color: #246; }
+.f { display: flex; background: #dbe7f5; }
+.f > *, .i > * { background: #ffd9a8; border: 1px solid #a60; padding: 2px 4px; }
+.f .f { background: #c5e8c5; }
+p { margin: 6px 0; }
+.m { margin-bottom: 3px; }
+.g { display: flex; gap: 8px; align-items: flex-start; }
+.q::before { content: "before"; }
+.q::after { content: "after"; }
+</style>
+</head>
+<body>
+<h2>justify-content</h2>
+<div class="f m" style="justify-content: flex-start"><div>one</div><div>flex-start</div><div>three</div></div>
+<div class="f m" style="justify-content: center"><div>one</div><div>center</div><div>three</div></div>
+<div class="f m" style="justify-content: flex-end"><div>one</div><div>flex-end</div><div>three</div></div>
+<div class="f m" style="justify-content: space-between"><div>one</div><div>space-between</div><div>three</div></div>
+<div class="f m" style="justify-content: space-around"><div>one</div><div>space-around</div><div>three</div></div>
+<div class="f m" style="justify-content: space-evenly"><div>one</div><div>space-evenly</div><div>three</div></div>
+<h2>flex: 1, flex: 2 and content, with a gap</h2>
+<div class="f" style="gap: 10px"><div style="flex: 1">one share</div><div style="flex: 2">two shares</div><div>content</div></div>
+<h2>align-items: stretch, flex-start, center, flex-end, baseline</h2>
+<div class="g"><div class="f" style="align-items: stretch"><div>x</div><div>1<br/>2</div><div style="font-size: 20px; line-height: 24px">A</div></div>
+<div class="f" style="align-items: flex-start"><div>x</div><div>1<br/>2</div><div style="font-size: 20px; line-height: 24px">A</div></div>
+<div class="f" style="align-items: center"><div>x</div><div>1<br/>2</div><div style="font-size: 20px; line-height: 24px">A</div></div>
+<div class="f" style="align-items: flex-end"><div>x</div><div>1<br/>2</div><div style="font-size: 20px; line-height: 24px">A</div></div>
+<div class="f" style="align-items: baseline"><div>x</div><div>1<br/>2</div><div style="font-size: 20px; line-height: 24px">A</div></div>
+</div>
+<h2>wrap, wrap-reverse and align-content: space-between</h2>
+<div class="g"><div class="f" style="flex-wrap: wrap; gap: 4px; width: 150px"><div style="flex: 0 0 40px">1</div><div style="flex: 0 0 40px">2</div><div style="flex: 0 0 40px">3</div><div style="flex: 0 0 40px">4</div><div style="flex: 0 0 40px">5</div></div>
+<div class="f" style="flex-wrap: wrap-reverse; gap: 4px; width: 150px"><div style="flex: 0 0 40px">1</div><div style="flex: 0 0 40px">2</div><div style="flex: 0 0 40px">3</div><div style="flex: 0 0 40px">4</div><div style="flex: 0 0 40px">5</div></div>
+<div class="f" style="flex-wrap: wrap; height: 90px; align-content: space-between; gap: 4px; width: 150px"><div style="flex: 0 0 40px">1</div><div style="flex: 0 0 40px">2</div><div style="flex: 0 0 40px">3</div><div style="flex: 0 0 40px">4</div><div style="flex: 0 0 40px">5</div></div>
+</div>
+<h2>row-reverse, right to left, auto margins</h2>
+<div class="f m" style="flex-direction: row-reverse"><div>one</div><div>two</div><div>three</div></div>
+<div class="f m" style="direction: rtl"><div>one</div><div>two</div><div>three</div></div>
+<div class="f m"><div>logo</div><div style="margin-left: auto">pushed</div><div>right</div></div>
+<h2>inline-flex, generated content, nested</h2>
+<p>Text <span class="i" style="display: inline-flex; gap: 3px"><span>inline</span><span style="font-size: 18px; line-height: 20px">flex</span></span> and more text.</p>
+<div class="f q m" style="justify-content: space-between">quoted text</div>
+<div class="f"><div style="flex: 1">tall<br/>tall<br/>tall</div><div class="f" style="flex: 1; align-items: center"><div>centred</div><div style="position: relative; align-self: stretch; width: 60px">rel<div style="position: absolute; right: 2px; bottom: 2px">abs</div></div></div></div>
+</body>
+</html>

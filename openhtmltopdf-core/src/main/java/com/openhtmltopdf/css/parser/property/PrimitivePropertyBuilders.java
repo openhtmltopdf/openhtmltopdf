@@ -674,7 +674,7 @@ public class PrimitivePropertyBuilders {
         // inline | block | list-item | run-in | inline-block | table | inline-table
         // | table-row-group | table-header-group
         // | table-footer-group | table-row | table-column-group | table-column
-        // | table-cell | table-caption | none | inherit
+        // | table-cell | table-caption | flex | inline-flex | none | inherit
         private static final BitSet ALLOWED = setFor(
                 new IdentValue[] {
                         IdentValue.INLINE, IdentValue.BLOCK,
@@ -684,7 +684,8 @@ public class PrimitivePropertyBuilders {
                         IdentValue.TABLE_HEADER_GROUP, IdentValue.TABLE_FOOTER_GROUP,
                         IdentValue.TABLE_ROW, IdentValue.TABLE_COLUMN_GROUP,
                         IdentValue.TABLE_COLUMN, IdentValue.TABLE_CELL,
-                        IdentValue.TABLE_CAPTION, IdentValue.NONE });
+                        IdentValue.TABLE_CAPTION, IdentValue.FLEX,
+                        IdentValue.INLINE_FLEX, IdentValue.NONE });
 
         @Override
         protected BitSet getAllowed() {
@@ -1127,10 +1128,27 @@ public class PrimitivePropertyBuilders {
         }
     }
 
-    public static class MinHeight extends NonNegativeLengthLike {
+    public static class MinHeight extends MinSize {
     }
 
-    public static class MinWidth extends NonNegativeLengthLike {
+    /**
+     * auto | length | percentage, where auto is 0 except for flex items.
+     */
+    private static abstract class MinSize extends LengthLikeWithIdent {
+        private static final BitSet ALLOWED = setFor(new IdentValue[] { IdentValue.AUTO });
+
+        @Override
+        protected BitSet getAllowed() {
+            return ALLOWED;
+        }
+
+        @Override
+        protected boolean isNegativeValuesAllowed() {
+            return false;
+        }
+    }
+
+    public static class MinWidth extends MinSize {
     }
 
     public static class FSPageBreakMinHeight extends NonNegativeLengthLike {
@@ -1836,6 +1854,11 @@ public class PrimitivePropertyBuilders {
 		protected BitSet getAllowed() {
 			return ALLOWED;
 		}
+
+        @Override
+        protected boolean isNegativeValuesAllowed() {
+            return false;
+        }
     }
     
 
