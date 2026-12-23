@@ -233,6 +233,25 @@ public class TableBox extends BlockBox {
         for (TableSectionBox section : getTableSections()) {
             section.recalcCells(c);
         }
+        splitColumnsAtStyleColumns();
+    }
+
+    /**
+     * Ends a column where a col element ends. The cells make one column of those that are
+     * spanned together in every row, but each col element has a width of its own.
+     */
+    private void splitColumnsAtStyleColumns() {
+        int effCol = 0;
+        for (TableColumn col : getStyleColumns()) {
+            int span = col.getStyle().getColSpan();
+            while (span > 0 && effCol < numEffCols()) {
+                if (span < spanOfEffCol(effCol)) {
+                    splitColumn(effCol, span);
+                }
+                span -= spanOfEffCol(effCol);
+                effCol++;
+            }
+        }
     }
 
     private void calcBorders(LayoutContext c) {
