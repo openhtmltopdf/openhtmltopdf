@@ -10,7 +10,7 @@
 }
 */
 @page {
-  size: 424px 390px;
+  size: 424px 450px;
   margin: 10px;
 }
 body {
@@ -82,5 +82,13 @@ td {
 <!-- Automatic layout and width: 40px, 140px. -->
 <table style="width:auto"><colgroup><col style="width:40px"/><col style="width:80px"/><col style="width:60px"/></colgroup>
 <tr><td>1</td><td colspan="2">2 + 3</td></tr></table>
+
+<!-- Automatic layout, a cell over a whole col span="2": 40px, 100px, 260px. -->
+<table><colgroup><col style="width:40px"/><col span="2" style="width:50px"/><col/></colgroup>
+<tr><td>1</td><td colspan="2">2 + 3</td><td>4</td></tr></table>
+
+<!-- Automatic layout, a cell over part of a col span="2": 140px, 100px, 160px. -->
+<table><colgroup><col style="width:40px"/><col span="2" style="width:100px"/><col/></colgroup>
+<tr><td colspan="2">1 + 2</td><td>3</td><td>4</td></tr></table>
 </body>
 </html>
