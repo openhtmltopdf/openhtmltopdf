@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+/* UNCOMMENT BELOW TO VIEW IN BROWSER FOR COMPARISON */
+/*
+@font-face {
+  src: url(fonts/Karla-Bold.ttf);
+  font-family: 'TestFont';
+}
+*/
+@page {
+  size: 424px 450px;
+  margin: 10px;
+}
+body {
+  margin: 0;
+  font-family: 'TestFont';
+  font-size: 13px;
+}
+table {
+  width: 400px;
+  border-collapse: collapse;
+  margin-bottom: 10px;
+}
+td {
+  border: 1px solid black;
+  padding: 0 4px;
+  text-align: left;
+  direction: ltr;
+}
+.fixed {
+  table-layout: fixed;
+}
+.separate {
+  border-collapse: separate;
+  border-spacing: 6px;
+}
+</style>
+</head>
+<body>
+<!-- No row has a cell for each col element: the columns spanned together in every row
+     are as wide as all their col elements, and the ones after them keep their own width. -->
+
+<!-- Fixed layout, percent widths: 10%, 50%, 40%. -->
+<table class="fixed"><colgroup><col style="width:10%"/><col style="width:20%"/><col style="width:30%"/><col style="width:40%"/></colgroup>
+<tr><td>1</td><td colspan="2">2 + 3</td><td>4</td></tr><tr><td>1</td><td colspan="2">2 + 3</td><td>4</td></tr></table>
+
+<!-- Fixed layout, lengths: 240px, 160px. -->
+<table class="fixed"><colgroup><col style="width:40px"/><col style="width:80px"/><col style="width:120px"/><col style="width:160px"/></colgroup>
+<tr><td colspan="3">1 + 2 + 3</td><td>4</td></tr></table>
+
+<!-- Fixed layout, the second col without a width: 25% and what is left, 20%. -->
+<table class="fixed"><colgroup><col style="width:25%"/><col/><col style="width:20%"/></colgroup>
+<tr><td colspan="2">1 + 2</td><td>3</td></tr></table>
+
+<!-- Fixed layout, a cell over part of a col span="2": 140px, 100px, 160px. -->
+<table class="fixed"><colgroup><col style="width:40px"/><col span="2" style="width:100px"/><col/></colgroup>
+<tr><td colspan="2">1 + 2</td><td>3</td><td>4</td></tr></table>
+
+<!-- Fixed layout, different spans in the rows, a rowspan. -->
+<table class="fixed"><colgroup><col style="width:10%"/><col style="width:15%"/><col style="width:25%"/><col style="width:20%"/><col style="width:30%"/></colgroup>
+<thead><tr><td colspan="2" rowspan="2">1 + 2</td><td colspan="3">3 + 4 + 5</td></tr><tr><td>3</td><td colspan="2">4 + 5</td></tr></thead>
+<tbody><tr><td colspan="3">1 + 2 + 3</td><td colspan="2">4 + 5</td></tr></tbody></table>
+
+<!-- Fixed layout, one cell over everything: 400px. -->
+<table class="fixed"><colgroup><col style="width:100px"/><col style="width:60px"/><col/></colgroup>
+<tr><td colspan="1000">1 + 2 + 3</td></tr></table>
+
+<!-- Fixed layout, separate borders: the spacing between the spanned columns counts. -->
+<table class="fixed separate"><colgroup><col style="width:40px"/><col style="width:80px"/><col style="width:120px"/><col/></colgroup>
+<tr><td>1</td><td colspan="2">2 + 3</td><td>4</td></tr></table>
+
+<!-- Right to left. -->
+<table class="fixed" dir="rtl"><colgroup><col style="width:10%"/><col style="width:20%"/><col style="width:30%"/><col style="width:40%"/></colgroup>
+<tr><td>1</td><td colspan="2">2 + 3</td><td>4</td></tr></table>
+
+<!-- Automatic layout, lengths. -->
+<table><colgroup><col style="width:40px"/><col style="width:80px"/><col style="width:120px"/><col style="width:160px"/></colgroup>
+<tr><td colspan="3">1 + 2 + 3</td><td>4</td></tr></table>
+
+<!-- Automatic layout and width: 40px, 140px. -->
+<table style="width:auto"><colgroup><col style="width:40px"/><col style="width:80px"/><col style="width:60px"/></colgroup>
+<tr><td>1</td><td colspan="2">2 + 3</td></tr></table>
+
+<!-- Automatic layout, a cell over a whole col span="2": 40px, 100px, 260px. -->
+<table><colgroup><col style="width:40px"/><col span="2" style="width:50px"/><col/></colgroup>
+<tr><td>1</td><td colspan="2">2 + 3</td><td>4</td></tr></table>
+
+<!-- Automatic layout, a cell over part of a col span="2": 140px, 100px, 160px. -->
+<table><colgroup><col style="width:40px"/><col span="2" style="width:100px"/><col/></colgroup>
+<tr><td colspan="2">1 + 2</td><td>3</td><td>4</td></tr></table>
+</body>
+</html>

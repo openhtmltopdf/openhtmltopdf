@@ -2255,6 +2255,15 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests that each col element keeps its width when no row has a cell for each
+     * column, so that some columns are spanned together in every row.
+     */
+    @Test
+    public void testTableColWidthsMergedColumns() throws IOException {
+        assertTrue(vt.runTest("table-col-widths-merged-columns", TestSupport.WITH_FONT));
+    }
+
+    /**
      * Tests that a table's border-spacing is inside its width, not added to it,
      * and that box-sizing: border-box doesn't take border and padding off twice.
      */

@@ -233,6 +233,25 @@ public class TableBox extends BlockBox {
         for (TableSectionBox section : getTableSections()) {
             section.recalcCells(c);
         }
+        splitColumnsAtStyleColumns();
+    }
+
+    /**
+     * Ends a column where a col element ends. The cells make one column of those that are
+     * spanned together in every row, but each col element has a width of its own.
+     */
+    private void splitColumnsAtStyleColumns() {
+        int effCol = 0;
+        for (TableColumn col : getStyleColumns()) {
+            int span = col.getStyle().getColSpan();
+            while (span > 0 && effCol < numEffCols()) {
+                if (span < spanOfEffCol(effCol)) {
+                    splitColumn(effCol, span);
+                }
+                span -= spanOfEffCol(effCol);
+                effCol++;
+            }
+        }
     }
 
     private void calcBorders(LayoutContext c) {
@@ -1419,13 +1438,18 @@ public class TableBox extends BlockBox {
                 if ((w.isFixed() && w.value() == 0) || (w.isPercent() && w.value() == 0)) {
                     w = new Length();
                 }
-                int cEffCol = table.colToEffCol(cCol);
-                if (!w.isVariable() && span == 1 && cEffCol < nEffCols) {
-                    if (table.spanOfEffCol(cEffCol) == 1) {
-                        _layoutStruct[cEffCol].setWidth(w);
-                        if (w.isFixed() && _layoutStruct[cEffCol].maxWidth() < w.value()) {
-                            _layoutStruct[cEffCol].setMaxWidth(w.value());
+                if (!w.isVariable()) {
+                    // The columns end where the col element ends, but one can stand for
+                    // several of its span.
+                    int used = 0;
+                    for (int i = table.colToEffCol(cCol); used < span && i < nEffCols; i++) {
+                        int eSpan = table.spanOfEffCol(i);
+                        Length effWidth = new Length(w.value() * eSpan, w.type());
+                        _layoutStruct[i].setWidth(effWidth);
+                        if (effWidth.isFixed() && _layoutStruct[i].maxWidth() < effWidth.value()) {
+                            _layoutStruct[i].setMaxWidth(effWidth.value());
                         }
+                        used += eSpan;
                     }
                 }
                 cCol += span;
