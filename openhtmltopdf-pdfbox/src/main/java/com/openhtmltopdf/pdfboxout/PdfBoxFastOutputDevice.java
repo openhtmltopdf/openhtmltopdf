@@ -617,11 +617,11 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
             // Justification must be done through TJ rendering
             // because Tw param does not work for UNICODE fonts
             Object[] array = makeJustificationArray(s, info, kerning);
-            _cp.drawStringWithPositioning(array);
+            _cp.drawStringWithPositioning(array, desc.getLigatures());
         } else if (kerning != null) {
-            _cp.drawStringWithPositioning(makeKerningArray(s, kerning));
+            _cp.drawStringWithPositioning(makeKerningArray(s, kerning), desc.getLigatures());
         } else {
-            _cp.drawString(s);
+            _cp.drawString(s, desc.getLigatures());
         }
         
         _cp.endText();
