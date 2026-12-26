@@ -73,7 +73,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 		public Consumer<Diagnostic> _diagnosticConsumer;
 		public Hyphenator _hyphenator;
 		public RenderLimits _renderLimits = RenderLimits.DEFAULT;
-		public ClosedDetails _closedDetails = ClosedDetails.HIDE;
+		public ClosedDetails _closedDetails = ClosedDetails.AS_ANNOTATION;
     }
 
 	protected final TBaseRendererBuilderState state;
@@ -147,7 +147,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 
 	/**
 	 * What to do with the content of <code>details</code> elements without the <code>open</code>
-	 * attribute, which a reader cannot open in the output. By default it is left out.
+	 * attribute, which a reader cannot open in the output. The default is {@link ClosedDetails#AS_ANNOTATION}.
 	 *
 	 * @param closedDetails
 	 * @return this for method chaining

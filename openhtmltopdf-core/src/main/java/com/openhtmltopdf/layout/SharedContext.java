@@ -125,7 +125,7 @@ public class SharedContext {
      */
     private boolean usingFsNamedDestination;
 
-    private ClosedDetails closedDetails = ClosedDetails.HIDE;
+    private ClosedDetails closedDetails = ClosedDetails.AS_ANNOTATION;
 
 	public String _preferredTransformerFactoryImplementationClass = null;
 	public String _preferredDocumentBuilderFactoryImplementationClass = null;

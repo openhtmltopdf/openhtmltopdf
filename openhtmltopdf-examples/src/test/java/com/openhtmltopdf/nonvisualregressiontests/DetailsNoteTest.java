@@ -28,7 +28,8 @@ public class DetailsNoteTest {
     private static final String CLOSED = "<details><summary>Sum</summary>hidden</details>";
 
     @Test
-    public void testNoteOnlyIfAsked() throws IOException {
+    public void testNoteByDefault() throws IOException {
+        assertEquals(1, notes(CLOSED, null).size());
         assertTrue(notes(CLOSED, ClosedDetails.HIDE).isEmpty());
         assertTrue(notes(CLOSED, ClosedDetails.SHOW).isEmpty());
         assertEquals(1, notes(CLOSED, ClosedDetails.AS_ANNOTATION).size());
@@ -74,7 +75,9 @@ public class DetailsNoteTest {
         ByteArrayOutputStream os = new ByteArrayOutputStream();
         PdfRendererBuilder builder = new PdfRendererBuilder();
         builder.withHtmlContent("<html><body>" + body + "</body></html>", null);
-        builder.renderClosedDetails(closedDetails);
+        if (closedDetails != null) {
+            builder.renderClosedDetails(closedDetails);
+        }
         builder.toStream(os);
         builder.run();
         return Loader.loadPDF(os.toByteArray());
