@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Lantern Nights ticket</title>
+<style>
+:root {
+  --night: #1b1541;
+  --dusk: #6b2a6e;
+  --glow: #f08a3c;
+  --cream: #fbf3e2;
+  --page: #e9e6f0;
+}
+
+@page { size: 210mm 99mm; margin: 0; background: #e9e6f0; }
+
+body { margin: 0; padding: 10mm 10mm 0; font: 9pt/1.35 'Source Sans Pro'; color: var(--night); }
+h1, .label, .stub b, .admit { font-family: 'Karla'; font-weight: 700; }
+
+.ticket { display: flex; position: relative; height: 79mm; border-radius: 4mm;
+          box-shadow: 0 2mm 6mm rgba(27, 21, 65, 0.35); }
+
+/* Night sky: an SVG of stars, kept as vector art, over a gradient. */
+.main { flex: 1; position: relative; padding: 9mm 10mm; color: #fff; border-radius: 4mm 0 0 4mm;
+        background-image: url(stars.svg), linear-gradient(to bottom, var(--night) 0 35%, var(--dusk) 72%, var(--glow) 100%);
+        background-size: 100% 100%, auto; }
+.moon { position: absolute; right: 12mm; top: 8mm; width: 19mm; height: 19mm; border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #fffbe8 0 25%, #ffe9a8 60%, #f4c56a 100%);
+        box-shadow: 0 0 7mm #ffe9a8; }
+.label { font-size: 7.5pt; letter-spacing: 1.2pt; text-transform: uppercase; }
+h1 { margin: 2mm 0 0; font-size: 25pt; line-height: 1.08; text-shadow: 0.4mm 0.5mm 0 var(--night); }
+.sub { margin: 1.5mm 0 0; font-size: 10.5pt; }
+
+.facts { display: flex; gap: 9mm; position: absolute; left: 10mm; bottom: 12mm; }
+.facts b { display: block; font: 700 13pt 'Karla'; }
+
+/* Film strip: the holes are a repeating gradient. */
+.strip { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.2mm 0 1.2mm 5mm;
+         border-radius: 0 0 0 4mm; background: var(--night); }
+.strip div { width: 130mm; height: 2.6mm;
+             background: repeating-linear-gradient(to right, var(--cream) 0 2.5mm, var(--night) 2.5mm 7.5mm); }
+
+.stub { width: 50mm; position: relative; background: var(--cream); border-left: 0.5mm dashed var(--dusk);
+        border-radius: 0 4mm 4mm 0; text-align: center; padding-top: 9mm; }
+.qr { width: 27mm; height: 27mm; margin: 0 auto; padding: 1.5mm; border-radius: 2mm; background: #fff; }
+.qr object { width: 27mm; height: 27mm; }
+.stub b { display: block; font-size: 12pt; margin-top: 3mm; }
+.stub span { color: var(--dusk); }
+/* "Admit one" runs up the edge. */
+.admit { position: absolute; right: -11.5mm; top: 36mm; width: 34mm; rotate: -90deg;
+         font-size: 8pt; letter-spacing: 2.5pt; color: var(--dusk); }
+/* Punched notches at both ends of the perforation. */
+.notch { position: absolute; left: 137.5mm; width: 5mm; height: 5mm; border-radius: 50%; background: var(--page); }
+.notch.top { top: -2.5mm; }
+.notch.bottom { bottom: -2.5mm; }
+</style>
+</head>
+<body>
+
+<div class="ticket">
+  <div class="main">
+    <div class="moon"></div>
+    <div class="label">Lantern Nights · Open-air cinema</div>
+    <h1>The Lighthouse<br />Keeper's Summer</h1>
+    <p class="sub">Old Harbour, Pier 3 · Bring a blanket</p>
+    <div class="facts">
+      <div><span class="label">Date</span><b>Sat 14 Aug 2027</b></div>
+      <div><span class="label">Doors</span><b>20:30</b></div>
+      <div><span class="label">Row</span><b>F</b></div>
+      <div><span class="label">Seat</span><b>12</b></div>
+    </div>
+    <div class="strip"><div></div></div>
+  </div>
+  <div class="stub">
+    <div class="qr"><object type="image/barcode" value="https://tickets.example.com/t/LN27-004182"></object></div>
+    <b>No. 004182</b>
+    <span>Adult · EUR 12.00</span>
+    <div class="admit">ADMIT ONE</div>
+  </div>
+  <div class="notch top"></div>
+  <div class="notch bottom"></div>
+</div>
+
+</body>
+</html>

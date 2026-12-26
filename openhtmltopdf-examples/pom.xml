@@ -169,6 +169,15 @@
                         </systemProperty>
                     </systemProperties>
                 </configuration>
+                <executions>
+                    <!-- Renders the showcase documents of the README: mvn exec:java@showcase -->
+                    <execution>
+                        <id>showcase</id>
+                        <configuration>
+                            <mainClass>com.openhtmltopdf.showcase.ShowcaseRunner</mainClass>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
             <!-- workaround for: 'java.lang.IllegalStateException: endPosTable already set'.
                  see: https://bugs.java.com/bugdatabase/view_bug.do?bug_id=8067747

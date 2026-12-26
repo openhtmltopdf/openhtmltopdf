@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Invoice 2026-0412</title>
+<style>
+:root {
+  --ink: #22302c;
+  --muted: #76807c;
+  --green: #1f4d43;
+  --cream: #f6f1e6;
+  --line: #ddd6c8;
+}
+
+@page {
+  size: A4;
+  margin: 16mm 17mm 20mm;
+
+  @bottom-left {
+    content: "Harbour &amp; Pine Coffee Roasters Ltd. · Invoice 2026-0412";
+    font: 8pt 'Source Sans Pro';
+    color: #76807c;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 8pt 'Source Sans Pro';
+    color: #76807c;
+  }
+}
+
+body { margin: 0; font: 9.5pt/1.4 'Source Sans Pro'; color: var(--ink); }
+h1, h2, th, .label, .total td { font-family: 'Karla'; font-weight: 700; }
+
+/* Letterhead: logo left, document title right. */
+header { display: flex; justify-content: space-between; align-items: center; }
+.brand { display: flex; align-items: center; gap: 4mm; }
+.brand h2 { margin: 0; font-size: 15pt; color: var(--green); }
+.brand p { margin: 0; color: var(--muted); }
+h1 { margin: 0; font-size: 30pt; color: var(--green); text-align: right; }
+header .number { text-align: right; color: var(--muted); }
+
+.rule { height: 1.2mm; margin: 6mm 0 7mm; border-radius: 1mm;
+        background: linear-gradient(to right, var(--green) 0 62%, var(--line) 62% 100%); }
+
+/* Three address blocks of equal width. */
+.parties { display: flex; gap: 8mm; margin-bottom: 8mm; }
+.parties > div { flex: 1; }
+.label { font-size: 7.5pt; letter-spacing: 0.8pt; text-transform: uppercase; color: var(--green); margin-bottom: 1mm; }
+.facts { background: var(--cream); border-radius: 2mm; padding: 3mm 4mm; }
+.facts div { display: flex; justify-content: space-between; }
+.facts span { color: var(--muted); }
+
+/* The items: head and foot repeat on every page the table runs over. */
+table.items { width: 100%; border-collapse: collapse; -fs-table-paginate: paginate; }
+.items th { font-size: 7.5pt; letter-spacing: 0.8pt; text-transform: uppercase; text-align: left;
+            color: var(--muted); padding: 1.5mm 3mm; border-bottom: 0.4mm solid var(--green); }
+.items td { padding: 1.6mm 3mm; border-bottom: 0.2mm solid var(--line); vertical-align: top; }
+.items tr { break-inside: avoid; }
+.items :is(th, td):nth-child(n+2) { text-align: right; white-space: nowrap; }
+/* Item number small under the article, the description on a line of its own. */
+.items small { display: block; font-size: 7.5pt; color: var(--muted); }
+.items td span { display: block; color: var(--muted); }
+
+/* Carry-over. Every row brings the running sum in data-sum; the head and the foot
+   show the one that applies to their page. */
+.items thead tr.brought td:last-child::after { content: -fs-running-attr(data-sum, start); }
+.items tfoot.carry td:last-child::after { content: -fs-running-attr(data-sum, last); }
+/* No "brought forward" on the first page, no "carried forward" on the last. */
+.items thead tr.brought:-fs-first-fragment { display: none; }
+.items tfoot.carry:-fs-last-fragment { display: none; }
+.items tr.brought td, .items tfoot.carry td {
+  font-family: 'Karla'; font-weight: 700; color: var(--green); border: 0;
+  background: color-mix(in srgb, var(--green) 9%, white); }
+
+/* Net, tax and total are rows of the same table, so the carry reaches them. */
+.items tbody.sums { page-break-inside: avoid; }
+.sums td { border: 0; padding: 1mm 3mm; }
+.sums tr:first-child td { padding-top: 4mm; }
+.sums .total td { font-size: 13pt; color: var(--green); padding-top: 2mm; }
+.sums .total td:nth-child(n+2) { border-top: 0.5mm solid var(--green); }
+
+/* Payment details with a soft shadow and a QR code. The block stays on one page. */
+.payment { display: flex; justify-content: flex-end; padding: 9mm 3mm 0; break-inside: avoid; }
+.pay { display: flex; align-items: center; gap: 6mm; width: 108mm;
+       padding: 4mm 5mm; border-radius: 3mm; background: #fff;
+       box-shadow: 0 1mm 4mm rgba(31, 77, 67, 0.28); }
+.pay > div { flex: 1; }
+.pay p { margin: 0; }
+.pay object { width: 24mm; height: 24mm; }
+.thanks { margin-top: 9mm; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg xmlns="http://www.w3.org/2000/svg" width="46" height="46" viewBox="0 0 46 46">
+      <circle cx="23" cy="23" r="23" fill="#1f4d43"/>
+      <path d="M23 8c8 5 11 12 6 20-2 4-5 7-6 10-1-3-4-6-6-10-5-8-2-15 6-20z" fill="#f6f1e6"/>
+      <path d="M23 12c-3 6 3 10 0 16s-1 7 0 9" fill="none" stroke="#1f4d43" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h2>Harbour &amp; Pine</h2>
+      <p>Coffee Roasters Ltd.</p>
+    </div>
+  </div>
+  <div>
+    <h1>INVOICE</h1>
+    <div class="number">No. 2026-0412</div>
+  </div>
+</header>
+
+<div class="rule"></div>
+
+<div class="parties">
+  <div>
+    <div class="label">Billed to</div>
+    Café Lumen<br />
+    Ms Odile Varga<br />
+    12 Example Street<br />
+    Northbridge NB1 4EX
+  </div>
+  <div>
+    <div class="label">Delivered to</div>
+    Café Lumen, Riverside Kiosk<br />
+    3 Quay Walk<br />
+    Northbridge NB1 2QW
+  </div>
+  <div class="facts">
+    <div><span>Invoice date</span> 14 December 2026</div>
+    <div><span>Due date</span> 13 January 2027</div>
+    <div><span>Customer no.</span> C-10482</div>
+    <div><span>Your order</span> PO-7731</div>
+  </div>
+</div>
+
+<table class="items">
+  <thead>
+    <tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Amount, EUR</th></tr>
+    <tr class="brought"><td colspan="3">Brought forward</td><td></td></tr>
+  </thead>
+  <tfoot class="carry">
+    <tr><td colspan="3">Carried forward</td><td></td></tr>
+  </tfoot>
+  <tbody class="lines">
+      <tr data-sum="294.00"><td>Ethiopia Guji, washed <small>HP-1137</small><span>1 kg bag, whole bean</span></td><td>12</td><td>24.50</td><td>294.00</td></tr>
+      <tr data-sum="522.00"><td>Colombia Huila, honey <small>HP-1274</small><span>1 kg bag, whole bean</span></td><td>10</td><td>22.80</td><td>228.00</td></tr>
+      <tr data-sum="693.20"><td>Guatemala Antigua <small>HP-1411</small><span>1 kg bag, whole bean</span></td><td>8</td><td>21.40</td><td>171.20</td></tr>
+      <tr data-sum="860.60"><td>Kenya Nyeri AA <small>HP-1548</small><span>1 kg bag, whole bean</span></td><td>6</td><td>27.90</td><td>167.40</td></tr>
+      <tr data-sum="1,244.60"><td>House espresso blend <small>HP-1685</small><span>5 kg bag, whole bean</span></td><td>4</td><td>96.00</td><td>384.00</td></tr>
+      <tr data-sum="1,362.60"><td>Decaf Peru, water process <small>HP-1822</small><span>1 kg bag, whole bean</span></td><td>5</td><td>23.60</td><td>118.00</td></tr>
+      <tr data-sum="1,506.60"><td>Cold brew concentrate <small>HP-1059</small><span>5 l bag-in-box</span></td><td>3</td><td>48.00</td><td>144.00</td></tr>
+      <tr data-sum="1,569.60"><td>Filter papers, size 4 <small>HP-1196</small><span>Box of 1,000</span></td><td>2</td><td>31.50</td><td>63.00</td></tr>
+      <tr data-sum="1,697.60"><td>Paper cups 8 oz, compostable <small>HP-1333</small><span>Sleeve of 50</span></td><td>20</td><td>6.40</td><td>128.00</td></tr>
+      <tr data-sum="1,811.20"><td>Paper cups 12 oz, compostable <small>HP-1470</small><span>Sleeve of 50</span></td><td>16</td><td>7.10</td><td>113.60</td></tr>
+      <tr data-sum="1,918.00"><td>Cup lids, fibre <small>HP-1607</small><span>Sleeve of 100</span></td><td>12</td><td>8.90</td><td>106.80</td></tr>
+      <tr data-sum="2,036.80"><td>Oat drink, barista <small>HP-1744</small><span>Case of 6 x 1 l</span></td><td>9</td><td>13.20</td><td>118.80</td></tr>
+      <tr data-sum="2,107.60"><td>Chai syrup <small>HP-1881</small><span>750 ml bottle</span></td><td>6</td><td>11.80</td><td>70.80</td></tr>
+      <tr data-sum="2,173.00"><td>Vanilla syrup <small>HP-1118</small><span>750 ml bottle</span></td><td>6</td><td>10.90</td><td>65.40</td></tr>
+      <tr data-sum="2,288.50"><td>Drinking chocolate, 55 % <small>HP-1255</small><span>2 kg tin</span></td><td>3</td><td>38.50</td><td>115.50</td></tr>
+      <tr data-sum="2,365.30"><td>Loose leaf Earl Grey <small>HP-1392</small><span>500 g tin</span></td><td>4</td><td>19.20</td><td>76.80</td></tr>
+      <tr data-sum="2,418.10"><td>Loose leaf Sencha <small>HP-1529</small><span>500 g tin</span></td><td>2</td><td>26.40</td><td>52.80</td></tr>
+      <tr data-sum="2,502.10"><td>Grinder burrs, 64 mm <small>HP-1666</small><span>Set, fitted on site</span></td><td>1</td><td>84.00</td><td>84.00</td></tr>
+      <tr data-sum="2,572.10"><td>Portafilter baskets, 18 g <small>HP-1803</small><span>Each</span></td><td>4</td><td>17.50</td><td>70.00</td></tr>
+      <tr data-sum="2,591.70"><td>Steam wand tips <small>HP-1040</small><span>Each</span></td><td>2</td><td>9.80</td><td>19.60</td></tr>
+      <tr data-sum="2,634.60"><td>Descaler <small>HP-1177</small><span>1 l bottle</span></td><td>3</td><td>14.30</td><td>42.90</td></tr>
+      <tr data-sum="2,678.60"><td>Cleaning tablets <small>HP-1314</small><span>Tub of 100</span></td><td>2</td><td>22.00</td><td>44.00</td></tr>
+      <tr data-sum="2,735.30"><td>Milk jug, 600 ml <small>HP-1451</small><span>Each</span></td><td>3</td><td>18.90</td><td>56.70</td></tr>
+      <tr data-sum="2,760.30"><td>Tamper mat <small>HP-1588</small><span>Each</span></td><td>2</td><td>12.50</td><td>25.00</td></tr>
+      <tr data-sum="3,000.30"><td>Barista training <small>HP-1725</small><span>Half day, on site</span></td><td>1</td><td>240.00</td><td>240.00</td></tr>
+      <tr data-sum="3,185.30"><td>Machine service <small>HP-1862</small><span>Annual check, two groups</span></td><td>1</td><td>185.00</td><td>185.00</td></tr>
+      <tr data-sum="3,313.30"><td>Water filter cartridge <small>HP-1099</small><span>Each</span></td><td>2</td><td>64.00</td><td>128.00</td></tr>
+      <tr data-sum="3,328.50"><td>Knock box liner <small>HP-1236</small><span>Each</span></td><td>2</td><td>7.60</td><td>15.20</td></tr>
+      <tr data-sum="3,391.70"><td>Takeaway bags, kraft <small>HP-1373</small><span>Pack of 250</span></td><td>4</td><td>15.80</td><td>63.20</td></tr>
+      <tr data-sum="3,433.70"><td>Loyalty cards, printed <small>HP-1510</small><span>Pack of 500</span></td><td>1</td><td>42.00</td><td>42.00</td></tr>
+      <tr data-sum="3,468.70"><td>Delivery, pallet <small>HP-1647</small><span>Next working day</span></td><td>1</td><td>35.00</td><td>35.00</td></tr>
+  </tbody>
+  <tbody class="sums">
+    <tr><td></td><td colspan="2">Net amount</td><td>3,468.70</td></tr>
+    <tr><td></td><td colspan="2">VAT 20 %</td><td>693.74</td></tr>
+    <tr class="total"><td></td><td colspan="2">Total due</td><td>4,162.44</td></tr>
+  </tbody>
+</table>
+
+<div class="payment">
+<div class="pay">
+  <div>
+    <div class="label">Pay by bank transfer</div>
+    <p>Harbour &amp; Pine Coffee Roasters Ltd.<br />
+    IBAN XX00 EXAM 0000 0412 2026 00<br />
+    Reference 2026-0412</p>
+  </div>
+  <object type="image/barcode" value="https://pay.example.com/i/2026-0412"></object>
+</div>
+</div>
+
+<p class="thanks">Thank you for your order. Questions about this invoice: accounts@example.com</p>
+
+</body>
+</html>
