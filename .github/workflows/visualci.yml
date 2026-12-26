@@ -37,6 +37,6 @@ jobs:
       - name: Send the PDFs to VisualCI
         # Also after a test fails, so its pages show up for review
         if: ${{ !cancelled() }}
-        uses: DocSpring/visualci-action@v1
+        uses: DocSpring/visualci-action@c831e7f557da1c1968adb079d7663b522f713b28 # v1.0.58
         with:
           upload: visualci-out
