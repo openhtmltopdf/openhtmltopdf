@@ -1,5 +1,6 @@
 package com.openhtmltopdf.svgsupport;
 
+import java.awt.font.TextAttribute;
 import java.awt.image.BufferedImage;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
@@ -11,6 +12,7 @@ import java.net.URISyntaxException;
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 
 import javax.imageio.ImageIO;
@@ -23,7 +25,11 @@ import org.apache.batik.bridge.BridgeException;
 import org.apache.batik.bridge.DocumentLoader;
 import org.apache.batik.bridge.SVGBridgeExtension;
 import org.apache.batik.bridge.SVGImageElementBridge;
+import org.apache.batik.bridge.SVGTextElementBridge;
 import org.apache.batik.bridge.SVGUseElementBridge;
+import org.apache.batik.bridge.CSSUtilities;
+import org.apache.batik.gvt.text.TextPath;
+import org.apache.batik.css.engine.SVGCSSEngine;
 import org.apache.batik.bridge.UserAgent;
 import org.apache.batik.bridge.svg12.SVG12BridgeContext;
 import org.apache.batik.bridge.svg12.SVG12BridgeExtension;
@@ -199,6 +205,7 @@ public class SVGImageExtension {
         public void registerTags(BridgeContext ctx) {
             super.registerTags(ctx);
             ctx.putBridge(new ImageBridge(uac));
+            ctx.putBridge(new TextBridge());
             ctx.putBridge(new UseBridge());
         }
     }
@@ -240,6 +247,31 @@ public class SVGImageExtension {
                 }
             }
             return super.buildCompositeGraphicsNode(ctx, e, gn);
+        }
+    }
+
+    /**
+     * Batik only heeds the direction property together with unicode-bidi.
+     */
+    private static class TextBridge extends SVGTextElementBridge {
+        @Override
+        public org.apache.batik.bridge.Bridge getInstance() {
+            return new TextBridge();
+        }
+
+        @SuppressWarnings({ "rawtypes", "unchecked" })
+        @Override
+        protected Map getAttributeMap(BridgeContext ctx, Element element, TextPath textPath, Integer bidiLevel, Map result) {
+            Map inherited = super.getAttributeMap(ctx, element, textPath, bidiLevel, result);
+
+            if (!result.containsKey(TextAttribute.RUN_DIRECTION) &&
+                "rtl".equals(CSSUtilities.getComputedStyle(element, SVGCSSEngine.DIRECTION_INDEX).getStringValue())) {
+                result.put(TextAttribute.RUN_DIRECTION, TextAttribute.RUN_DIRECTION_RTL);
+                if (bidiLevel == null) {
+                    result.put(TextAttribute.BIDI_EMBEDDING, 1);
+                }
+            }
+            return inherited;
         }
     }
 

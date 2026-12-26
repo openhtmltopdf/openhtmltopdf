@@ -75,7 +75,7 @@ public class OpenHtmlGvtFontFamily implements GVTFontFamily {
      * @param style {@link IdentValue#NORMAL}, {@link IdentValue#ITALIC} or {@link IdentValue#OBLIQUE}
      */
     public void addFont(File file, float size, int cssWeight, IdentValue style) throws IOException, FontFormatException {
-        GVTFont font = new OpenHtmlGvtFont(file, this, size, toBatikWeight(cssWeight), toBatikPosture(style));
+        GVTFont font = new OpenHtmlGvtFont(file, this, size, toBatikWeight(cssWeight), toBatikPosture(style)).withFace(cssWeight, style);
         faces.addFontDescription(new Face(cssWeight, style, font, size));
     }
 
@@ -84,7 +84,7 @@ public class OpenHtmlGvtFontFamily implements GVTFontFamily {
      * @param style {@link IdentValue#NORMAL}, {@link IdentValue#ITALIC} or {@link IdentValue#OBLIQUE}
      */
     public void addFont(byte[] bytes, float size, int cssWeight, IdentValue style) throws FontFormatException {
-        GVTFont font = new OpenHtmlGvtFont(bytes, this, size, toBatikWeight(cssWeight), toBatikPosture(style));
+        GVTFont font = new OpenHtmlGvtFont(bytes, this, size, toBatikWeight(cssWeight), toBatikPosture(style)).withFace(cssWeight, style);
         faces.addFontDescription(new Face(cssWeight, style, font, size));
     }
 
