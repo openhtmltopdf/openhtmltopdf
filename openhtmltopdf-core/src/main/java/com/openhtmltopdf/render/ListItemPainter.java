@@ -21,6 +21,8 @@
 package com.openhtmltopdf.render;
 
 import java.awt.RenderingHints;
+import java.awt.Shape;
+import java.awt.geom.Path2D;
 
 import com.openhtmltopdf.bidi.BidiSplitter;
 import com.openhtmltopdf.css.constants.CSSName;
@@ -133,6 +135,12 @@ public class ListItemPainter {
             c.getOutputDevice().fillRect(x, y, marker.getDiameter(), marker.getDiameter());
         } else if (listStyle == IdentValue.CIRCLE) {
             c.getOutputDevice().drawOval(x, y, marker.getDiameter(), marker.getDiameter());
+        } else if (listStyle == IdentValue.DISCLOSURE_CLOSED || listStyle == IdentValue.DISCLOSURE_OPEN) {
+            boolean rtl = style.getDirection() == IdentValue.RTL;
+            int start = rtl ? refX + markerData.getReferenceLine().getWidth() + marker.getLayoutWidth() - marker.getDiameter() :
+                    refX - marker.getLayoutWidth();
+            c.getOutputDevice().fill(disclosureTriangle(
+                    start, bottomLine, marker.getDiameter(), listStyle == IdentValue.DISCLOSURE_OPEN, rtl));
         } else {
             InlineText text = new InlineText();
             String displayText = listStyleType;
@@ -160,6 +168,28 @@ public class ListItemPainter {
         // restore the old AntiAliasing setting
         c.getOutputDevice().setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 aa_key == null ? RenderingHints.VALUE_ANTIALIAS_DEFAULT : aa_key);
+    }
+
+    /**
+     * A triangle that points down when open, else to where the text goes.
+     *
+     * @param side the length of the side its tip is opposite to
+     */
+    private static Shape disclosureTriangle(int x, int baseline, int side, boolean open, boolean rtl) {
+        float height = side * 0.86f;
+        Path2D.Float triangle = new Path2D.Float();
+        if (open) {
+            triangle.moveTo(x, baseline - height);
+            triangle.lineTo(x + side, baseline - height);
+            triangle.lineTo(x + side / 2f, baseline);
+        } else {
+            float base = rtl ? x + side : x;
+            triangle.moveTo(base, baseline - side);
+            triangle.lineTo(rtl ? base - height : base + height, baseline - side / 2f);
+            triangle.lineTo(base, baseline);
+        }
+        triangle.closePath();
+        return triangle;
     }
 
     /**

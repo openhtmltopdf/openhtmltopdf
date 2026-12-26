@@ -25,6 +25,10 @@ section,
 object, svg { display: block }
 math { display: inline-block; }
 li              { display: list-item }
+summary         { display: block }
+/* The content of a details element without the open attribute gets no boxes, see BoxBuilder. */
+details > summary { display: list-item; list-style: disclosure-closed inside }
+details[open] > summary { list-style-type: disclosure-open }
 head, script, style, link { display: none }
 body            { margin: 8px }
 h1              { font-size: 2em; margin: .67em 0 }

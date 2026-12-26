@@ -393,6 +393,8 @@ public class BlockBox extends Box {
             } else if (listStyle == IdentValue.CIRCLE || listStyle == IdentValue.SQUARE ||
                     listStyle == IdentValue.DISC) {
                 result.setGlyphMarker(makeGlyphMarker(strutMetrics));
+            } else if (listStyle == IdentValue.DISCLOSURE_CLOSED || listStyle == IdentValue.DISCLOSURE_OPEN) {
+                result.setGlyphMarker(makeDisclosureMarker(c));
             } else {
                 result.setTextMarker(makeTextMarker(c, listStyle));
             }
@@ -411,6 +413,19 @@ public class BlockBox extends Box {
         return result;
     }
 
+
+    /**
+     * The triangle of a summary element, sized as in Chrome.
+     */
+    private MarkerData.GlyphMarker makeDisclosureMarker(LayoutContext c) {
+        float fontSize = getStyle().getFSFont(c).getSize2D();
+
+        MarkerData.GlyphMarker result = new MarkerData.GlyphMarker();
+        result.setDiameter(Math.round(fontSize * 0.66f));
+        result.setLayoutWidth(Math.round(fontSize * (getStyle().isListMarkerInside() ? 1.06f : 1.33f)));
+
+        return result;
+    }
 
     private MarkerData.ImageMarker makeImageMarker(
             LayoutContext c, StrutMetrics structMetrics, String image) {

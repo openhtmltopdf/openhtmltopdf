@@ -263,6 +263,9 @@ public class CSSParser {
                         if (isLayerRule(token)) {
                             layer(stylesheet);
                             break;
+                        } else if (isSupportsRule(token)) {
+                            supports(stylesheet, stylesheet);
+                            break;
                         }
                         next();
                         error(new CSSParseException(
@@ -394,6 +397,93 @@ public class CSSParser {
         }
     }
 
+    private boolean isSupportsRule(Token t) {
+        return t.getType() == Token.AT_RULE && "supports".equals(getTokenValue(t));
+    }
+
+    //  supports
+    //  : SUPPORTS_SYM S* condition LBRACE S* [ rule S* ]* '}' S*
+    //  ;
+    /**
+     * Parses an <code>@supports</code> rule (CSS Conditional 3, 6): its rules are used if
+     * the condition holds here, and skipped if not.
+     *
+     * @param container where the rules go: the style sheet, or the <code>@media</code> rule
+     * the block is in, which takes only style rules
+     */
+    private void supports(Stylesheet stylesheet, RulesetContainer container) throws IOException {
+        next();
+        try {
+            List<SupportsCondition.Part> condition = new ArrayList<>();
+            Token t;
+            while (true) {
+                t = next();
+                if (t == Token.TK_LBRACE) {
+                    break;
+                } else if (t == Token.TK_EOF || t == Token.TK_SEMICOLON || t == Token.TK_RBRACE) {
+                    save(t);
+                    throw new CSSParseException(t, Token.TK_LBRACE, getCurrentLine());
+                }
+                condition.add(new SupportsCondition.Part(t, getRawTokenValue()));
+            }
+
+            boolean supported;
+            try {
+                supported = isSupported(condition);
+                enterNesting();
+            } catch (CSSParseException e) {
+                save(t);
+                throw e;
+            }
+            try {
+                if (!supported) {
+                    save(t);
+                    recover(true, false);
+                } else if (container == stylesheet) {
+                    layerBlockContents(stylesheet);
+                } else {
+                    supportsInMedia(stylesheet, container);
+                }
+            } finally {
+                leaveNesting(1);
+            }
+        } catch (CSSParseException e) {
+            error(e, "@supports rule", true);
+            recover(false, false);
+        }
+    }
+
+    private void supportsInMedia(Stylesheet stylesheet, RulesetContainer container) throws IOException {
+        skip_whitespace();
+        while (true) {
+            Token t = nextWithSave();
+            if (t == Token.TK_EOF) {
+                return;
+            } else if (t == Token.TK_RBRACE) {
+                next();
+                skip_whitespace();
+                return;
+            } else if (isSupportsRule(t)) {
+                supports(stylesheet, container);
+            } else {
+                ruleset(container);
+            }
+        }
+    }
+
+    private boolean isSupported(List<SupportsCondition.Part> condition) {
+        try {
+            return new SupportsCondition(condition, isSupportCMYKColors(), MAX_NESTING).isTrue();
+        } catch (CSSParseException e) {
+            e.setLine(getCurrentLine());
+            throw e;
+        }
+    }
+
+    /**
+     * The rules of a block that may hold any of them, such as that of <code>@layer</code>,
+     * up to and including its closing brace.
+     */
     private void layerBlockContents(Stylesheet stylesheet) throws IOException {
         skip_whitespace();
         while (true) {
@@ -418,6 +508,9 @@ public class CSSParser {
                 case Token.AT_RULE:
                     if (isLayerRule(t)) {
                         layer(stylesheet);
+                        break;
+                    } else if (isSupportsRule(t)) {
+                        supports(stylesheet, stylesheet);
                         break;
                     }
                     next();
@@ -471,6 +564,7 @@ public class CSSParser {
             Token t = next();
             if (t == Token.TK_IMPORT_SYM) {
                 StylesheetInfo info = new StylesheetInfo();
+                boolean supported = true;
                 info.setOrigin(stylesheet.getOrigin());
                 info.setType("text/css");
 
@@ -491,7 +585,7 @@ public class CSSParser {
                         info.setUri(resolved);
 
                         skip_whitespace();
-                        importLayerAndSupports(info);
+                        supported = importLayerAndSupports(info);
                         t = nextWithSave();
                         if (t == Token.TK_IDENT) {
                             info.addMedium(medium());
@@ -530,7 +624,9 @@ public class CSSParser {
                 if (info.getMedia().isEmpty()) {
                     info.addMedium("all");
                 }
-                stylesheet.addImportRule(info);
+                if (supported) {
+                    stylesheet.addImportRule(info);
+                }
             } else {
                 save(t);
                 throw new CSSParseException(
@@ -546,9 +642,11 @@ public class CSSParser {
      * Reads what may follow the URL of an <code>@import</code> before its media list:
      * <code>layer</code>, which imports into a new anonymous layer, or
      * <code>layer(name)</code>, into the named layer, and a <code>supports(...)</code>
-     * condition, which is not checked.
+     * condition.
+     *
+     * @return whether the condition holds, or there is none
      */
-    private void importLayerAndSupports(StylesheetInfo info) throws IOException {
+    private boolean importLayerAndSupports(StylesheetInfo info) throws IOException {
         Token t = nextWithSave();
         if (t == Token.TK_IDENT && "layer".equals(getTokenValue(t))) {
             next();
@@ -570,6 +668,9 @@ public class CSSParser {
         t = nextWithSave();
         if (t == Token.TK_FUNCTION && "supports(".equals(getTokenValue(t))) {
             next();
+            // A condition, or a declaration without the parentheses around it.
+            List<SupportsCondition.Part> condition = new ArrayList<>();
+            condition.add(new SupportsCondition.Part(Token.createOtherToken("("), "("));
             int depth = 1;
             while (depth > 0) {
                 t = next();
@@ -582,9 +683,12 @@ public class CSSParser {
                 } else if (t == Token.TK_RPAREN) {
                     depth--;
                 }
+                condition.add(new SupportsCondition.Part(t, getRawTokenValue()));
             }
             skip_whitespace();
+            return isSupported(condition);
         }
+        return true;
     }
 
     //  namespace
@@ -675,6 +779,8 @@ public class CSSParser {
                             if (t.getType() == Token.RBRACE) {
                                 next();
                                 break;
+                            } else if (isSupportsRule(t)) {
+                                supports(stylesheet, mediaRule);
                             } else {
                                 ruleset(mediaRule);
                             }

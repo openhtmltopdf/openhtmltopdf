@@ -20,6 +20,8 @@
  */
 package com.openhtmltopdf.layout;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.ToIntFunction;
 
 import com.openhtmltopdf.css.constants.IdentValue;
@@ -751,7 +753,15 @@ public class Breaker {
             result = doBreakTextWords(currentString, context, avail, tracking, spacing, measurer,
                     kerning, hangTrailingWhitespace);
 
-            if (whole || breaksWithinWindow(context, currentString, tracking)) {
+            boolean filled = style.isWordBreakAll() && lineBreaker == STANDARD_LINE_BREAKER &&
+                    (result == LineBreakResult.WORD_BREAKING_NEED_NEW_LINE || result == LineBreakResult.WORD_BREAKING_UNBREAKABLE);
+            if (filled) {
+                result = breakAll(c, currentString, context, avail, result, spacing, measurer, kerning);
+            }
+
+            // The word after a line filled by break-all may well run past the window.
+            if (whole || breaksWithinWindow(context, currentString, tracking) ||
+                (filled && context.getEnd() - context.getStart() < currentString.length() - BREAK_WINDOW_MARGIN)) {
                 break;
             }
             context.copyBreakResult(before);
@@ -765,6 +775,133 @@ public class Breaker {
             context.setWidth((int) (measurer.applyAsInt(placed) + spacing.extra(placed)));
         }
         return result;
+    }
+
+    /**
+     * Under <code>word-break: break-all</code>, fills the line with as much as fits of the word
+     * that ordinary line breaking would have moved to the next line, or let overflow.
+     *
+     * @param words the result of ordinary line breaking, which left a word over
+     */
+    private static LineBreakResult breakAll(
+            LayoutContext c, String currentString, LineBreakContext context, int avail, LineBreakResult words,
+            TextSpacing spacing, ToIntFunction<String> measurer, PairKerning kerning) {
+
+        boolean wrapped = words == LineBreakResult.WORD_BREAKING_NEED_NEW_LINE;
+        if (wrapped && context.isEndsOnSoftHyphen()) {
+            return words;
+        }
+
+        int wordStart = wrapped ? context.getEnd() - context.getStart() : 0;
+        int used = wrapped ? context.getWidth() : 0;
+        FSTextBreaker wordBreaker = getLineBreakStream(currentString, c.getSharedContext());
+        int wordEnd = wordBreaker.next();
+        while (wordEnd >= 0 && wordEnd <= wordStart) {
+            wordEnd = wordBreaker.next();
+        }
+        if (wordEnd < 0) {
+            wordEnd = currentString.length();
+        }
+
+        List<Integer> breaks = getBreakAllPositions(currentString.substring(wordStart, wordEnd), c.getSharedContext());
+        int join = wordStart > 0 ? kerning.at(currentString, wordStart) : 0;
+        ToIntFunction<Integer> widthTo = position -> {
+            String part = currentString.substring(wordStart, wordStart + position);
+            return (int) (measurer.applyAsInt(part) + spacing.extra(part)) + join;
+        };
+
+        // The number of positions that fit. Doubling the step first keeps the text that
+        // is measured to about twice a line, however long the word is.
+        int fitting = 0;
+        int step = 1;
+        while (fitting + step <= breaks.size() && used + widthTo.applyAsInt(breaks.get(fitting + step - 1)) <= avail) {
+            fitting += step;
+            step *= 2;
+        }
+        for (; step > 0; step /= 2) {
+            if (fitting + step <= breaks.size() && used + widthTo.applyAsInt(breaks.get(fitting + step - 1)) <= avail) {
+                fitting += step;
+            }
+        }
+
+        if (fitting == 0 && (wrapped || breaks.isEmpty())) {
+            return words;
+        }
+
+        // At least one character goes on the line, as with any text that is too wide.
+        int end = breaks.get(Math.max(0, fitting - 1));
+        int next = Math.max(1, fitting) < breaks.size() ? breaks.get(Math.max(1, fitting)) : wordEnd - wordStart;
+        context.setEnd(context.getStart() + wordStart + end);
+        context.setWidth(used + widthTo.applyAsInt(end));
+        context.setNextWidth(widthTo.applyAsInt(next) - widthTo.applyAsInt(end));
+        context.setNeedsNewLine(true);
+        context.setUnbreakable(fitting == 0);
+        return fitting == 0 ? LineBreakResult.WORD_BREAKING_UNBREAKABLE : LineBreakResult.WORD_BREAKING_NEED_NEW_LINE;
+    }
+
+    /**
+     * Where <code>word-break: break-all</code> lets a word break.
+     */
+    public static List<Integer> getBreakAllPositions(String word, SharedContext shared) {
+        List<Integer> result = new ArrayList<>();
+        FSTextBreaker characters = getCharacterBreakStream(word, shared);
+        for (int position = characters.next(); position >= 0 && position < word.length(); position = characters.next()) {
+            if (position > 0 && isBreakAllPosition(word.codePointBefore(position), word.codePointAt(position))) {
+                result.add(position);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The pairs that may be split if letters and digits break like ideographs, after the line
+     * breaking classes of Unicode (UAX 14): not after an opening bracket, a quote or a currency
+     * sign, and not before closing punctuation.
+     */
+    static boolean isBreakAllPosition(int before, int after) {
+        return endsBreakAllPart(before) && startsBreakAllPart(after) &&
+               !(isRegionalIndicator(before) && isRegionalIndicator(after));
+    }
+
+    private static boolean endsBreakAllPart(int codePoint) {
+        switch (Character.getType(codePoint)) {
+            case Character.NON_SPACING_MARK:
+            case Character.COMBINING_SPACING_MARK:
+            case Character.ENCLOSING_MARK:
+            case Character.MODIFIER_SYMBOL:
+            case Character.CONNECTOR_PUNCTUATION:
+            case Character.DASH_PUNCTUATION:
+            case Character.END_PUNCTUATION:
+            case Character.OTHER_SYMBOL:
+                return codePoint != 0x2011; // non-breaking hyphen
+            case Character.MATH_SYMBOL:
+                return codePoint != '+' && codePoint != 0xB1;
+            case Character.OTHER_PUNCTUATION:
+                return codePoint != '"' && codePoint != '\'' && codePoint != '\\' &&
+                       codePoint != 0xA1 && codePoint != 0xBF; // inverted ! and ?
+            default:
+                return Character.isLetterOrDigit(codePoint);
+        }
+    }
+
+    private static boolean startsBreakAllPart(int codePoint) {
+        switch (Character.getType(codePoint)) {
+            case Character.CONNECTOR_PUNCTUATION:
+            case Character.CURRENCY_SYMBOL:
+            case Character.START_PUNCTUATION:
+            case Character.MATH_SYMBOL:
+                return codePoint != '|';
+            case Character.OTHER_SYMBOL:
+                return codePoint != 0xB0; // degree sign
+            case Character.OTHER_PUNCTUATION:
+                return "#&*@\\\u00A1\u00BF".indexOf(codePoint) >= 0;
+            default:
+                return Character.isLetterOrDigit(codePoint);
+        }
+    }
+
+    private static boolean isRegionalIndicator(int codePoint) {
+        return codePoint >= 0x1F1E6 && codePoint <= 0x1F1FF;
     }
 
     static LineBreakResult doBreakTextWords(

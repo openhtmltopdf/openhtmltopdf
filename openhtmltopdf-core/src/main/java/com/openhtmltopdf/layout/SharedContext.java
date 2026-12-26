@@ -26,6 +26,7 @@ import com.openhtmltopdf.css.value.FontSpecification;
 import com.openhtmltopdf.extend.*;
 import com.openhtmltopdf.layout.counter.RootCounterContext;
 import com.openhtmltopdf.outputdevice.helper.RenderLimits;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.ClosedDetails;
 import com.openhtmltopdf.render.Box;
 import com.openhtmltopdf.render.FSFont;
 import com.openhtmltopdf.render.FSFontMetrics;
@@ -123,6 +124,8 @@ public class SharedContext {
      * A flag to indicate that named boxes should be checked for creating named destinations
      */
     private boolean usingFsNamedDestination;
+
+    private ClosedDetails closedDetails = ClosedDetails.AS_ANNOTATION;
 
 	public String _preferredTransformerFactoryImplementationClass = null;
 	public String _preferredDocumentBuilderFactoryImplementationClass = null;
@@ -596,6 +599,17 @@ public class SharedContext {
 	public void setUnicodeToTitleTransformer(FSTextTransformer tr) {
 		this._unicodeToTitleTransformer = tr;
 	}
+
+    /**
+     * What to do with the content of closed <code>details</code> elements.
+     */
+    public ClosedDetails getClosedDetails() {
+        return closedDetails;
+    }
+
+    public void setClosedDetails(ClosedDetails closedDetails) {
+        this.closedDetails = closedDetails;
+    }
 
     public boolean isUsingFsNamedDestination() {
         return usingFsNamedDestination;

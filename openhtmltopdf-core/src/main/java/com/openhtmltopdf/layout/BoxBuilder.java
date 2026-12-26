@@ -61,6 +61,7 @@ import com.openhtmltopdf.newtable.TableCellBox;
 import com.openhtmltopdf.newtable.TableColumn;
 import com.openhtmltopdf.newtable.TableRowBox;
 import com.openhtmltopdf.newtable.TableSectionBox;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.ClosedDetails;
 import com.openhtmltopdf.render.AnonymousBlockBox;
 import com.openhtmltopdf.render.BlockBox;
 import com.openhtmltopdf.render.Box;
@@ -1681,6 +1682,22 @@ public class BoxBuilder {
         }
     }
 
+    /**
+     * The summary of a details element that is closed, else null. Without a summary, nothing
+     * would show that there is content left out, so such an element counts as open.
+     */
+    public static Node findSummaryOfClosedDetails(SharedContext c, Element element) {
+        if (!"details".equals(element.getNodeName()) || element.hasAttribute("open") ||
+            c.getClosedDetails() == ClosedDetails.SHOW) {
+            return null;
+        }
+        Node child = element.getFirstChild();
+        while (child != null && !"summary".equals(child.getNodeName())) {
+            child = child.getNextSibling();
+        }
+        return child;
+    }
+
     private static void createChildren(
             LayoutContext c, BlockBox blockParent, Element parent,
             List<Styleable> children, ChildBoxInfo info, boolean inline) {
@@ -1724,6 +1741,11 @@ public class BoxBuilder {
         Node working = parent.getFirstChild();
         CreateChildrenContext context = null;
 
+        Node onlyChild = findSummaryOfClosedDetails(c.getSharedContext(), parent);
+        if (onlyChild != null) {
+            working = onlyChild;
+        }
+
         if (working != null) {
             context = new CreateChildrenContext(inline && elementStart == null, inline, parentStyle, inline);
             context.previousIB = elementStart;
@@ -1745,7 +1767,7 @@ public class BoxBuilder {
                         context.previousIB = doBidi(c, textNode, parent, parentStyle, context.previousIB, children);
                     }
                 }
-            } while ((working = working.getNextSibling()) != null);
+            } while (working != onlyChild && (working = working.getNextSibling()) != null);
         }
 
         boolean needStartText = context != null ? context.needStartText : inline && elementStart == null;

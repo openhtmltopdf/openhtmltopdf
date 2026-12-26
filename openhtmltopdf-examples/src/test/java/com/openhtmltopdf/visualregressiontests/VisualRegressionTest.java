@@ -13,6 +13,7 @@ import java.util.Iterator;
 
 import com.openhtmltopdf.bidi.support.ICUBidiReorderer;
 import com.openhtmltopdf.bidi.support.ICUBidiSplitter;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder;
 import com.openhtmltopdf.extend.FSStream;
 import com.openhtmltopdf.objects.zxing.ZXingObjectDrawer;
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FSFontUseCase;
@@ -2468,6 +2469,46 @@ public class VisualRegressionTest {
     @Test
     public void testCssTextOverflow() throws IOException {
         assertTrue(vt.runTest("css-text-overflow", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests gradients, sizes and several layers in the background shorthand.
+     */
+    @Test
+    public void testBackgroundShorthand() throws IOException {
+        assertTrue(vt.runTest("background-shorthand", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests word-break, and overflow-wrap as the name of word-wrap.
+     */
+    @Test
+    public void testWordBreak() throws IOException {
+        assertTrue(vt.runTest("word-break", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests that ClosedDetails.SHOW shows the content of closed details elements, with the marker
+     * and the styles of open ones.
+     */
+    @Test
+    public void testDetailsShowClosed() throws IOException {
+        assertTrue(vt.runTest("details-show-closed", builder -> {
+            TestSupport.WITH_FONT.configure(builder);
+            builder.renderClosedDetails(BaseRendererBuilder.ClosedDetails.SHOW);
+        }));
+    }
+
+    /**
+     * Tests that a closed details element shows only its summary, and the summary's marker.
+     */
+    @Test
+    public void testDetailsSummary() throws IOException {
+        assertTrue(vt.runTest("details-summary", builder -> {
+            TestSupport.WITH_FONT.configure(builder);
+            builder.useUnicodeBidiSplitter(new ICUBidiSplitter.ICUBidiSplitterFactory());
+            builder.useUnicodeBidiReorderer(new ICUBidiReorderer());
+        }));
     }
 
     // TODO:

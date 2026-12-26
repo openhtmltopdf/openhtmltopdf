@@ -157,6 +157,7 @@ public class Java2DRenderer implements Closeable {
         _sharedContext.setDPI(DEFAULT_DPI * DEFAULT_DOTS_PER_PIXEL);
         _sharedContext.setDotsPerPixel(DEFAULT_DOTS_PER_PIXEL);
         _sharedContext.setRenderLimits(state._renderLimits);
+        _sharedContext.setClosedDetails(state._closedDetails);
         _sharedContext.setPrint(true);
         _sharedContext.setInteractive(false);
         _sharedContext.setDefaultPageSize(pageSize.w, pageSize.h, pageSize.isSizeInches);

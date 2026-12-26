@@ -448,7 +448,9 @@ public abstract class AbstractOutputDevice implements OutputDevice {
         }
 
         for (BackgroundContainer bgImage : bgImages) {
-            if (bgImage.type == BackgroundImageType.GRADIENT) {
+            if (bgImage.type == BackgroundImageType.GRADIENT && !bgImage.backgroundSize.isBothAuto()) {
+                drawSizedGradient(c, style, backgroundBounds, bgImageContainer, border, bgImage);
+            } else if (bgImage.type == BackgroundImageType.GRADIENT) {
                 FSLinearGradient backgroundLinearGradient =
                         style.getLinearGradient(bgImage.imageGradientOrNone, c, (int) (bgImageContainer.width - border.width()), (int) (bgImageContainer.height - border.height()));
 
@@ -490,6 +492,80 @@ public abstract class AbstractOutputDevice implements OutputDevice {
         	popClip();
         }
     }
+
+    /**
+     * Draws a gradient that <code>background-size</code> makes smaller or larger than the box:
+     * a tile that is placed and repeated as an image of that size.
+     */
+    private void drawSizedGradient(
+            RenderingContext c, CalculatedStyle style, Rectangle backgroundBounds, Rectangle bgImageContainer,
+            BorderPropertySet border, BackgroundContainer bgImage) {
+
+        int areaWidth = (int) (bgImageContainer.width - border.width());
+        int areaHeight = (int) (bgImageContainer.height - border.height());
+        int width = areaWidth;
+        int height = areaHeight;
+
+        BackgroundSize size = bgImage.backgroundSize;
+        // A gradient has no size or proportions of its own, so auto, contain and cover are
+        // all the size of the area.
+        if (!size.isContain() && !size.isCover()) {
+            int sizeWidth = calcBackgroundSizeLength(c, style, size.getWidth(), areaWidth);
+            int sizeHeight = calcBackgroundSizeLength(c, style, size.getHeight(), areaHeight);
+            width = sizeWidth == -1 ? areaWidth : sizeWidth;
+            height = sizeHeight == -1 ? areaHeight : sizeHeight;
+        }
+
+        if (width < 1 || height < 1) {
+            return;
+        }
+
+        FSLinearGradient linear = style.getLinearGradient(bgImage.imageGradientOrNone, c, width, height);
+        FSRadialGradient radial = style.getRadialGradient(bgImage.imageGradientOrNone, c, width, height);
+        if (linear != null ? !linear.isDrawable() : radial == null || !radial.isDrawable()) {
+            return;
+        }
+
+        Dimension xyoff = calcInitialXYOff(bgImage, bgImageContainer, border, style, c);
+        BackgroundPosition position = bgImage.backgroundPosition;
+        int left = xyoff.width + calcOffset(c, style, position.getHorizontal(), areaWidth, width);
+        int top = xyoff.height + calcOffset(c, style, position.getVertical(), areaHeight, height);
+        int right = left + width;
+        int bottom = top + height;
+
+        if (style.isHorizontalBackgroundRepeat(bgImage.backgroundRepeat)) {
+            left = adjustTo(backgroundBounds.x, left, width);
+            right = backgroundBounds.x + backgroundBounds.width;
+        }
+        if (style.isVerticalBackgroundRepeat(bgImage.backgroundRepeat)) {
+            top = adjustTo(backgroundBounds.y, top, height);
+            bottom = backgroundBounds.y + backgroundBounds.height;
+        }
+
+        long across = tileCount(left, right, width);
+        // Every tile has a shading of its own, which takes many times the room of an image's.
+        if (isTooManyTiles(across * GRADIENT_TILE_COST, tileCount(top, bottom, height))) {
+            return;
+        }
+
+        for (int x = left; x < right; x += width) {
+            for (int y = top; y < bottom; y += height) {
+                Rectangle tile = new Rectangle(x, y, width, height);
+                if (!tile.intersects(backgroundBounds)) {
+                    continue;
+                }
+                pushClip(tile);
+                if (linear != null) {
+                    drawLinearGradient(linear, tile);
+                } else {
+                    drawRadialGradient(radial, tile);
+                }
+                popClip();
+            }
+        }
+    }
+
+    private static final int GRADIENT_TILE_COST = 10;
 
     private Dimension calcInitialXYOff(
             BackgroundContainer bgImage,

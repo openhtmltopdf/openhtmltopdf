@@ -35,6 +35,7 @@ import com.openhtmltopdf.extend.NamespaceHandler;
 import com.openhtmltopdf.extend.UserAgentCallback;
 import com.openhtmltopdf.extend.UserInterface;
 import com.openhtmltopdf.layout.SharedContext;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.ClosedDetails;
 import com.openhtmltopdf.util.LogMessageId;
 import com.openhtmltopdf.util.ThreadCtx;
 import com.openhtmltopdf.util.XRLog;
@@ -121,7 +122,7 @@ public class StyleReference {
 
         _matcher = new Matcher(
                 new DOMTreeResolver(),
-                new StandardAttributeResolver(_nsh, _uac, ui),
+                new StandardAttributeResolver(_nsh, _uac, ui, _context.getClosedDetails() == ClosedDetails.SHOW),
                 _stylesheetFactory,
                 readAndParseAll(infos, _context.getMedia()),
                 _context.getMedia());

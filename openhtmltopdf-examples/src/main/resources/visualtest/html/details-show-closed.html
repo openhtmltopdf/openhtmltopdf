@@ -1,0 +1,14 @@
+<html>
+<head>
+<style>
+@page { size: 400px 200px; margin: 10px; }
+body { margin: 0; font: 12px TestFont; }
+details { margin-bottom: 10px; }
+details[open] { background-color: #cfc; }
+</style>
+</head>
+<body>
+<details><summary>Closed</summary>content <details><summary>Nested</summary>nested content</details></details>
+<details open="open"><summary>Open</summary>content</details>
+</body>
+</html>

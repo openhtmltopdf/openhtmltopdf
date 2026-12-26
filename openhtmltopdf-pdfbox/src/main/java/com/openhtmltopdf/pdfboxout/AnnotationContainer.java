@@ -3,6 +3,7 @@ package com.openhtmltopdf.pdfboxout;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationFileAttachment;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationHighlight;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDBorderStyleDictionary;
 
@@ -59,6 +60,32 @@ public abstract class AnnotationContainer {
         @Override
         public void setBorderStyle(PDBorderStyleDictionary styleDict) {
             pdAnnotationLink.setBorderStyle(styleDict);
+        }
+    }
+
+    public static class PDAnnotationHighlightContainer extends AnnotationContainer {
+        private final PDAnnotationHighlight pdAnnotationHighlight;
+
+        public PDAnnotationHighlightContainer(PDAnnotationHighlight pdAnnotationHighlight) {
+            this.pdAnnotationHighlight = pdAnnotationHighlight;
+        }
+
+        @Override
+        public PDAnnotation getPdAnnotation() {
+            return pdAnnotationHighlight;
+        }
+
+        @Override
+        public void setRectangle(PDRectangle r) {
+            super.setRectangle(r);
+            pdAnnotationHighlight.setQuadPoints(new float[] {
+                    r.getLowerLeftX(), r.getUpperRightY(), r.getUpperRightX(), r.getUpperRightY(),
+                    r.getLowerLeftX(), r.getLowerLeftY(), r.getUpperRightX(), r.getLowerLeftY() });
+        }
+
+        @Override
+        public void setBorderStyle(PDBorderStyleDictionary styleDict) {
+            // A highlight has no border.
         }
     }
 }
