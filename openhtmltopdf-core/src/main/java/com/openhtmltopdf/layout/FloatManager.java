@@ -105,33 +105,96 @@ public class FloatManager {
         current.calcChildLocations();
     }
 
+    /**
+     * Places a float as high as it fits and then as far to its side as possible (CSS 2.1, 9.5.1),
+     * but not above an earlier float, and below those it clears.
+     */
     private void position(CssContext cssCtx, BlockFormattingContext bfc,
                           BlockBox current, FloatDirection direction) {
-        moveAllTheWayOver(current, direction);
+        List<Rectangle> left = getMarginEdges(cssCtx, FloatDirection.LEFT);
+        List<Rectangle> right = getMarginEdges(cssCtx, FloatDirection.RIGHT);
 
-        alignToLastOpposingFloat(cssCtx, bfc, current, direction);
-        alignToLastFloat(cssCtx, bfc, current, direction);
+        // In the coordinates of the block formatting context, as the floats.
+        Point offset = bfc.getOffset();
+        int containerLeft = -offset.x;
+        int containerRight = containerLeft + current.getContainingBlock().getContentWidth();
+        int width = current.getWidth();
+        int height = Math.max(1, current.getHeight());
 
-        if (!fitsInContainingBlock(current) ||
-                overlaps(cssCtx, bfc, current, getFloats(direction))) {
-            moveAllTheWayOver(current, direction);
-            moveFloatBelow(cssCtx, bfc, current, getFloats(direction));
+        int y = current.getY() - offset.y;
+        // Every float is at or below the ones before it, so the last one is the lowest.
+        if (!left.isEmpty()) {
+            y = Math.max(y, left.get(left.size() - 1).y);
+        }
+        if (!right.isEmpty()) {
+            y = Math.max(y, right.get(right.size() - 1).y);
+        }
+        if (current.getStyle().isClearLeft()) {
+            y = Math.max(y, findLowestY(left, y));
+        }
+        if (current.getStyle().isClearRight()) {
+            y = Math.max(y, findLowestY(right, y));
         }
 
-        if (overlaps(cssCtx, bfc, current, getOpposingFloats(direction))) {
-            moveAllTheWayOver(current, direction);
-            moveFloatBelow(cssCtx, bfc, current, getFloats(direction));
-            moveFloatBelow(cssCtx, bfc, current, getOpposingFloats(direction));
-        }
+        while (true) {
+            int top = y;
+            left.removeIf(bounds -> bounds.y + bounds.height <= top);
+            right.removeIf(bounds -> bounds.y + bounds.height <= top);
 
-        if (current.getStyle().isCleared()) {
-            if (current.getStyle().isClearLeft() && direction == FloatDirection.LEFT) {
-                moveAllTheWayOver(current, FloatDirection.LEFT);
-            } else if (current.getStyle().isClearRight() && direction == FloatDirection.RIGHT) {
-                moveAllTheWayOver(current, FloatDirection.RIGHT);
+            int leftEdge = containerLeft;
+            int rightEdge = Integer.MAX_VALUE;
+            // The next place to try is where the first of the floats beside this one ends.
+            int next = Integer.MAX_VALUE;
+            for (Rectangle bounds : left) {
+                if (bounds.y < top + height) {
+                    leftEdge = Math.max(leftEdge, bounds.x + bounds.width);
+                }
+                next = Math.min(next, bounds.y + bounds.height);
             }
-            moveFloatBelow(cssCtx, bfc, current, getFloats(direction));
+            for (Rectangle bounds : right) {
+                if (bounds.y < top + height) {
+                    rightEdge = Math.min(rightEdge, bounds.x);
+                }
+                next = Math.min(next, bounds.y + bounds.height);
+            }
+
+            // A float wider than its containing block may run out of it, but only from the
+            // edge of the block and not into a float on the other side.
+            int x;
+            boolean fits;
+            if (direction == FloatDirection.LEFT) {
+                x = leftEdge;
+                fits = x + width <= rightEdge && (x == containerLeft || x + width <= containerRight);
+            } else {
+                int end = Math.min(rightEdge, containerRight);
+                x = end - width;
+                boolean besideLeft = leftEdge > containerLeft;
+                fits = (!besideLeft || x >= leftEdge) && (end == containerRight || x >= containerLeft);
+            }
+
+            if (fits || next == Integer.MAX_VALUE) {
+                current.setX(x + offset.x);
+                current.setY(y + offset.y);
+                return;
+            }
+            y = next;
         }
+    }
+
+    private List<Rectangle> getMarginEdges(CssContext cssCtx, FloatDirection direction) {
+        List<Rectangle> result = new ArrayList<>(getFloats(direction).size());
+        for (BoxOffset floater : getFloats(direction)) {
+            result.add(floater.getBox().getMarginEdge(cssCtx, -floater.getX(), -floater.getY()));
+        }
+        return result;
+    }
+
+    private static int findLowestY(List<Rectangle> floats, int min) {
+        int result = min;
+        for (Rectangle bounds : floats) {
+            result = Math.max(result, bounds.y + bounds.height);
+        }
+        return result;
     }
 
     public List<BoxOffset> getFloats(FloatDirection direction) {
@@ -140,89 +203,6 @@ public class FloatManager {
 
     public Stream<BoxOffset> getFloatStream(FloatDirection direction) {
         return getFloats(direction).stream();
-    }
-
-    private List<BoxOffset> getOpposingFloats(FloatDirection direction) {
-        return direction == FloatDirection.LEFT ? _rightFloats : _leftFloats;
-    }
-
-    private void alignToLastFloat(
-            CssContext cssCtx,
-            BlockFormattingContext bfc,
-            BlockBox current,
-            FloatDirection direction) {
-
-        List<BoxOffset> floats = getFloats(direction);
-        if (floats.size() > 0) {
-            Point offset = bfc.getOffset();
-            BoxOffset lastOffset = floats.get(floats.size() - 1);
-            BlockBox last = lastOffset.getBox();
-
-            Rectangle currentBounds = current.getMarginEdge(cssCtx, -offset.x, -offset.y);
-
-            Rectangle lastBounds = last.getMarginEdge(cssCtx, -lastOffset.getX(), -lastOffset.getY());
-
-            boolean moveOver = false;
-
-            if (currentBounds.y < lastBounds.y) {
-                currentBounds.translate(0, lastBounds.y - currentBounds.y);
-                moveOver = true;
-            }
-
-            if (currentBounds.y >= lastBounds.y && currentBounds.y < lastBounds.y + lastBounds.height) {
-                moveOver = true;
-            }
-
-            if (moveOver) {
-                if (direction == FloatDirection.LEFT) {
-                    currentBounds.x = lastBounds.x + last.getWidth();
-                } else if (direction == FloatDirection.RIGHT) {
-                    currentBounds.x = lastBounds.x - current.getWidth();
-                }
-
-                currentBounds.translate(offset.x, offset.y);
-
-                current.setX(currentBounds.x);
-                current.setY(currentBounds.y);
-            }
-        }
-    }
-
-    private void alignToLastOpposingFloat(
-            CssContext cssCtx,
-            BlockFormattingContext bfc, BlockBox current, FloatDirection direction) {
-
-        List<BoxOffset> floats = getOpposingFloats(direction);
-        if (!floats.isEmpty()) {
-            Point offset = bfc.getOffset();
-            BoxOffset lastOffset = floats.get(floats.size() - 1);
-
-            Rectangle currentBounds = current.getMarginEdge(cssCtx, -offset.x, -offset.y);
-
-            Rectangle lastBounds = lastOffset.getBox().getMarginEdge(cssCtx,
-                    -lastOffset.getX(), -lastOffset.getY());
-
-            if (currentBounds.y < lastBounds.y) {
-                currentBounds.translate(0, lastBounds.y - currentBounds.y);
-
-                currentBounds.translate(offset.x, offset.y);
-
-                current.setY(currentBounds.y);
-            }
-        }
-    }
-
-    private void moveAllTheWayOver(BlockBox current, FloatDirection direction) {
-        if (direction == FloatDirection.LEFT) {
-            current.setX(0);
-        } else if (direction == FloatDirection.RIGHT) {
-            current.setX(current.getContainingBlock().getContentWidth() - current.getWidth());
-        }
-    }
-
-    private boolean fitsInContainingBlock(BlockBox current) {
-        return current.getX() >= 0 &&
-                (current.getX() + current.getWidth()) <= current.getContainingBlock().getContentWidth();
     }
 
     private int findLowestY(CssContext cssCtx, List<BoxOffset> floats) {
@@ -241,32 +221,6 @@ public class FloatManager {
         int lowestY = Math.max(lowestLeftY, lowestRightY);
 
         return lowestY - bfcRelativeY;
-    }
-
-    private boolean overlaps(CssContext cssCtx, BlockFormattingContext bfc,
-                             BlockBox current, List<BoxOffset> floats) {
-        Point offset = bfc.getOffset();
-        Rectangle bounds = current.getMarginEdge(cssCtx, -offset.x, -offset.y);
-
-        return floats
-               .stream()
-               .map(floater -> floater.getBox().getMarginEdge(cssCtx, -floater.getX(), -floater.getY()))
-               .anyMatch(floaterBounds -> floaterBounds.intersects(bounds));
-    }
-
-    private void moveFloatBelow(CssContext cssCtx, BlockFormattingContext bfc,
-                                   Box current, List<BoxOffset> floats) {
-        if (floats.isEmpty()) {
-            return;
-        }
-
-        Point offset = bfc.getOffset();
-        int boxY = current.getY() - offset.y;
-        int floatY = findLowestY(cssCtx, floats);
-
-        if (floatY - boxY > 0) {
-            current.setY(current.getY() + (floatY - boxY));
-        }
     }
 
     private void moveClear(CssContext cssCtx, BlockFormattingContext bfc,

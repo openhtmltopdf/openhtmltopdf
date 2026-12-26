@@ -2463,6 +2463,15 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests that a float that does not fit beside the earlier ones goes as high as it fits,
+     * not below all of them, and that clear looks at the floats of the side it names.
+     */
+    @Test
+    public void testFloatPlacement() throws IOException {
+        assertTrue(vt.runTest("float-placement", TestSupport.WITH_FONT));
+    }
+
+    /**
      * Tests text-overflow: ellipsis on lines that overflow a block with overflow
      * hidden.
      */
