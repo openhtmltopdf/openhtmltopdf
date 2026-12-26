@@ -71,6 +71,21 @@ public class VisualTester {
         return actual.toByteArray();
     }
     
+    /**
+     * When VISUALCI_OUT is set (in CI), saves the rendered PDF there under the
+     * name of its expected file, for example text/justify.pdf, so the workflow
+     * can send it to VisualCI for review.
+     */
+    private static void keepCopyForVisualCI(String absExpPath, byte[] pdf) throws IOException {
+        String dir = System.getenv("VISUALCI_OUT");
+        String prefix = "/visualtest/expected/";
+        if (dir == null || dir.isEmpty() || !absExpPath.startsWith(prefix)) {
+            return;
+        }
+        File copy = new File(dir, absExpPath.substring(prefix.length()));
+        FileUtils.writeByteArrayToFile(copy, pdf);
+    }
+
     public boolean runTest(String resource) throws IOException {
         return runTest(resource, builder -> {});
     }
@@ -102,6 +117,8 @@ public class VisualTester {
             FileUtils.writeByteArrayToFile(output, sb.toString().getBytes(StandardCharsets.UTF_8));
             return false;
         }
+
+        keepCopyForVisualCI(absExpPath, actualPdfBytes);
 
         if (TestcaseRunner.class.getResource(absExpPath) == null) {
             System.err.println("When running test (" + resource + "), nothing to compare against as resource (" + absExpPath + ") does not exist.");
