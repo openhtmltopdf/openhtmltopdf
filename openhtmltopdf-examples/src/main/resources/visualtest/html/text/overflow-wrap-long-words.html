@@ -1,0 +1,39 @@
+<html>
+<head>
+<style>
+@page { size: 340px 620px; margin: 10px; }
+body { margin: 0; font: 12px/15px TestFont; }
+div { width: 90px; margin: 0 8px 8px 0; border: 1px solid #1565c0; float: left; overflow-wrap: break-word; }
+b { color: #c62828; }
+i { float: left; width: 30px; height: 20px; background: #ffd54f; }
+u { display: inline-block; width: 12px; height: 8px; background: #1565c0; }
+</style>
+</head>
+<body>
+<!-- A long word starts on a new line and is broken only from there. -->
+<div>Some abcdefghijklmnopqrstuvwxyz end</div>
+<div>Some <b>abcdefghijklmnopqrstuvwxyz</b> end</div>
+<div>Some<b> abcdefghijklmnopqrstuvwxyz</b> end</div>
+<!-- One after another. -->
+<div>abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz</div>
+<div>a abcdefghijklmnopqrstuvwxyz b abcdefghijklmnopqrstuvwxyz c</div>
+<div>abcdefghijklmnopqrst <b>abcdefghijklmnopqrstuvwxyz</b> <b>abcdefghijklmnopqrst</b></div>
+<!-- After an image or inline-block, a hyphen and a line break. -->
+<div>a <u></u><b>abcdefghijklmnopqrstuvwxyz</b></div>
+<div>Some-abcdefghijklmnopqrstuvwxyz</div>
+<div>Some<br/>abcdefghijklmnopqrstuvwxyz<br/>end</div>
+<!-- Other values and properties that break words. -->
+<div style="overflow-wrap: anywhere">Some abcdefghijklmnopqrstuvwxyz</div>
+<div style="overflow-wrap: normal; word-break: break-word">Some abcdefghijklmnopqrstuvwxyz</div>
+<div style="word-break: break-all">Some abcdefghijklmnopqrstuvwxyz</div>
+<!-- White space that is kept. -->
+<div style="white-space: pre-wrap">Some  abcdefghijklmnopqrstuvwxyz</div>
+<div style="white-space: pre-line">Some abcdefghijklmnopqrstuvwxyz
+end</div>
+<div style="white-space: break-spaces">Some  abcdefghijklmnopqrstuvwxyz</div>
+<!-- Alignment, and beside a float. -->
+<div style="text-align: right">Some abcdefghijklmnopqrstuvwxyz end</div>
+<div style="text-align: justify">So me abcdefghijklmnopqrstuvwxyz end</div>
+<div><i></i>So abcdefghijklmnopqrstuvwxyz end</div>
+</body>
+</html>

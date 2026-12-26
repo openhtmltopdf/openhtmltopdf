@@ -1,0 +1,38 @@
+<html>
+<head>
+<style>
+@page { size: 300px 480px; margin: 10px; }
+body { margin: 0; font: 10px/14px TestFont; }
+div { width: 130px; height: 40px; margin: 0 6px 6px 0; float: left; background-color: #fff; }
+.on { background-color: #ffd54f; }
+.wide { width: 266px; }
+</style>
+</head>
+<body>
+<!-- Colors keep their hue where they fade to transparent, on the background color and on white. -->
+<div style="background-image: linear-gradient(to right, #c62828, transparent)">1</div>
+<div class="on" style="background-image: linear-gradient(to right, transparent, #1565c0)">2</div>
+<!-- Transparent between two colors, and the same as black without alpha. -->
+<div class="on" style="background-image: linear-gradient(to right, #c62828, transparent, #1565c0)">3</div>
+<div class="on" style="background-image: linear-gradient(to right, #c62828, rgba(0, 0, 0, 0), #1565c0)">4</div>
+<!-- Color and alpha both change. -->
+<div style="background-image: linear-gradient(to right, rgba(198, 40, 40, 0.1), #1565c0)">5</div>
+<div class="on" style="background-image: linear-gradient(to right, rgba(198, 40, 40, 0.9), rgba(21, 101, 192, 0.2))">6</div>
+<!-- The same alpha all over, and hard changes. -->
+<div class="on" style="background-image: linear-gradient(45deg, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5))">7</div>
+<div class="on" style="background-image: linear-gradient(to right, transparent 30%, #1565c0 30%, #1565c0 60%, transparent 60%)">8</div>
+<!-- Radial gradients. -->
+<div class="on" style="background-image: radial-gradient(circle, #c62828, transparent)">9</div>
+<div class="on" style="background-image: radial-gradient(transparent 50%, rgba(21, 101, 192, 0.8))">10</div>
+<!-- Repeating, tiled, and in layers over each other. -->
+<div class="on" style="background-image: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.3) 0 5px, transparent 5px 10px)">11</div>
+<div class="on" style="background-image: radial-gradient(circle, #1565c0 30%, transparent 35%); background-size: 13px 13px">12</div>
+<div class="on wide" style="background-image: linear-gradient(to right, #c62828, transparent 60%), linear-gradient(to left, #1565c0, transparent 60%)">13</div>
+<!-- The color of the text; a background color with alpha below, and again after it; opacity; a transform. -->
+<div style="color: #2e7d32; background-image: linear-gradient(to right, currentColor, transparent)">14</div>
+<div style="background-color: rgba(21, 101, 192, 0.3); background-image: linear-gradient(to right, #c62828 50%, transparent 50%)">15</div>
+<div style="background-color: rgba(21, 101, 192, 0.3)">16</div>
+<div class="on" style="opacity: 0.5; background-image: linear-gradient(to right, #c62828, transparent)">17</div>
+<div class="on" style="transform: rotate(5deg); border-radius: 15px; border: 3px solid #555; width: 124px; height: 34px; background-image: linear-gradient(to right, #c62828, transparent)">18</div>
+</body>
+</html>

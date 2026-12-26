@@ -6,6 +6,7 @@ import com.openhtmltopdf.css.constants.CSSName;
 import com.openhtmltopdf.css.parser.CSSPrimitiveValue;
 import com.openhtmltopdf.css.parser.FSColor;
 import com.openhtmltopdf.css.parser.FSFunction;
+import com.openhtmltopdf.css.parser.FSRGBColor;
 import com.openhtmltopdf.css.parser.PropertyValue;
 import com.openhtmltopdf.css.parser.Token;
 import com.openhtmltopdf.css.parser.property.Conversions;
@@ -83,7 +84,7 @@ public class FSLinearGradient {
         if (function.getName().startsWith("repeating-")) {
             stops = repeat(stops, 0, getGradientLineLength());
         }
-        this._stopPoints = stops;
+        this._stopPoints = premultiplied(stops);
     }
 
     /**
@@ -93,6 +94,83 @@ public class FSLinearGradient {
      */
     public boolean isDrawable() {
         return _stopPoints.size() >= 2 && hasColors(_stopPoints);
+    }
+
+    private static FSColor getNamedColor(CalculatedStyle style, String name) {
+        if ("transparent".equalsIgnoreCase(name)) {
+            return new FSRGBColor(0, 0, 0, 0f);
+        } else if ("currentcolor".equalsIgnoreCase(name)) {
+            FSColor color = style.getColor();
+            return color instanceof FSRGBColor ? color : null;
+        }
+        return Conversions.getColor(name);
+    }
+
+    /** The parts between two colors of different alpha, neither of them 0. */
+    private static final int ALPHA_STEPS = 8;
+
+    /**
+     * Adds stops where the alpha changes, so that color and alpha can be interpolated on
+     * their own. Colors are mixed with their alpha as weight (CSS Images 3, 3.4.2): one that
+     * fades to transparent keeps its hue, rather than turning to the black of
+     * <code>transparent</code>.
+     */
+    static List<StopPoint> premultiplied(List<StopPoint> stops) {
+        if (stops.isEmpty() || !hasColors(stops)) {
+            return stops;
+        }
+
+        List<StopPoint> result = new ArrayList<>(stops.size());
+        result.add(stops.get(0));
+        for (int i = 1; i < stops.size(); i++) {
+            StopPoint from = stops.get(i - 1);
+            StopPoint to = stops.get(i);
+            if (from.getColor() instanceof FSRGBColor && to.getColor() instanceof FSRGBColor) {
+                addAlphaSteps(from, to, result);
+            }
+            result.add(to);
+        }
+        return result;
+    }
+
+    private static void addAlphaSteps(StopPoint from, StopPoint to, List<StopPoint> result) {
+        FSRGBColor a = (FSRGBColor) from.getColor();
+        FSRGBColor b = (FSRGBColor) to.getColor();
+        float alphaA = a.getAlpha();
+        float alphaB = b.getAlpha();
+
+        if (alphaA == alphaB || !(to.getLength() > from.getLength())) {
+            return;
+        } else if (alphaA == 0) {
+            result.add(new StopPoint(b.withAlpha(0), from.getLength()));
+        } else if (alphaB == 0) {
+            result.add(new StopPoint(a.withAlpha(0), to.getLength()));
+        } else if (!a.withAlpha(1).equals(b.withAlpha(1))) {
+            for (int i = 1; i < ALPHA_STEPS; i++) {
+                float t = (float) i / ALPHA_STEPS;
+                float alpha = alphaA + (alphaB - alphaA) * t;
+                float weight = alphaB * t / alpha;
+                result.add(new StopPoint(new FSRGBColor(
+                        mix(a.getRed(), b.getRed(), weight),
+                        mix(a.getGreen(), b.getGreen(), weight),
+                        mix(a.getBlue(), b.getBlue(), weight), alpha),
+                        from.getLength() + (to.getLength() - from.getLength()) * t));
+            }
+        }
+    }
+
+    private static int mix(int from, int to, float weight) {
+        return Math.round(from + (to - from) * weight);
+    }
+
+    /** Whether any of the stops is not opaque. */
+    public static boolean hasAlpha(List<StopPoint> stops) {
+        for (StopPoint stop : stops) {
+            if (stop.getColor() instanceof FSRGBColor && ((FSRGBColor) stop.getColor()).hasAlpha()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean hasColors(List<StopPoint> stops) {
@@ -114,7 +192,9 @@ public class FSLinearGradient {
         }
         return value.getPrimitiveType() == CSSPrimitiveValue.CSS_IDENT &&
                value.getStringValue() != null &&
-               Conversions.getColor(value.getStringValue()) != null;
+               ("transparent".equalsIgnoreCase(value.getStringValue()) ||
+                "currentcolor".equalsIgnoreCase(value.getStringValue()) ||
+                Conversions.getColor(value.getStringValue()) != null);
     }
 
     /**
@@ -256,7 +336,7 @@ public class FSLinearGradient {
             FSColor color;
 
             if (value.getPrimitiveType() == CSSPrimitiveValue.CSS_IDENT) {
-                color = Conversions.getColor(value.getStringValue());
+                color = getNamedColor(style, value.getStringValue());
             } else {
                 color = value.getFSColor();
             }
@@ -317,7 +397,7 @@ public class FSLinearGradient {
                 int topRangeIndex = nextWithLengthIndex == -1 ? points.size() - 1 : nextWithLengthIndex;
                 int bottomRangeIndex = prevWithLengthIndex == -1 ? 0 : prevWithLengthIndex;
                 
-                int rangeCount = (topRangeIndex - bottomRangeIndex) + 1;
+                int rangeCount = topRangeIndex - bottomRangeIndex;
                 int thisCount = i - bottomRangeIndex;
 
                 // rangeCount should never be zero.
@@ -410,12 +490,18 @@ public class FSLinearGradient {
     static float axisEnd(List<StopPoint> stops, float start) {
         float last = stops.get(stops.size() - 1).getLength();
         if (stops.size() > 1 && stops.get(stops.size() - 2).getLength() >= last) {
-            last += HARD_STOP_PAD;
+            last += Math.max(HARD_STOP_PAD, (last - start) * HARD_STOP_PAD_SHARE);
         }
         return Math.max(last, start + MIN_AXIS_LENGTH);
     }
 
     private static final float HARD_STOP_PAD = 0.01f;
+
+    /**
+     * PDFium, and with it Chrome, takes 256 samples of the colors along the axis, and the
+     * last of them for all that follows: the last color needs more than that share of it.
+     */
+    private static final float HARD_STOP_PAD_SHARE = 1 / 200f;
 
     /**
      * Where the ramp of colours ends, as a distance along the gradient line: the

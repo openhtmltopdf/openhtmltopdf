@@ -106,7 +106,7 @@ public class FSRadialGradient {
         if (function.getName().startsWith("repeating-") && rx > 0 && ry > 0) {
             stops = FSLinearGradient.repeat(stops, 0, farthestCornerDistance(boxWidth, boxHeight));
         }
-        this.stopPoints = stops;
+        this.stopPoints = FSLinearGradient.premultiplied(stops);
     }
 
     /**

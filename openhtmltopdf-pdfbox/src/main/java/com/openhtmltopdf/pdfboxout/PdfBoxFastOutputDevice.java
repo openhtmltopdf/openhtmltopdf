@@ -29,6 +29,7 @@ import com.openhtmltopdf.css.parser.FSRGBColor;
 import com.openhtmltopdf.css.style.CalculatedStyle;
 import com.openhtmltopdf.css.style.CssContext;
 import com.openhtmltopdf.css.style.derived.FSLinearGradient;
+import com.openhtmltopdf.css.style.derived.FSLinearGradient.StopPoint;
 import com.openhtmltopdf.css.style.derived.FSRadialGradient;
 import com.openhtmltopdf.css.value.FontSpecification;
 import com.openhtmltopdf.extend.FSImage;
@@ -80,6 +81,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.*;
 import java.util.List;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -115,6 +117,9 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
         private float fillAlpha = 1f;
         private float strokeAlpha = 1f;
 
+        // The bounds of the clip in device space (top down), null for the whole page.
+        private Rectangle2D clip;
+
         // The transformation the PDF graphics stream applies, in PDF points, from
         // the transforms pushed on it: what maps the content's coordinates to the page.
         private AffineTransform ctm = new AffineTransform();
@@ -126,6 +131,7 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
             ret.strokeColor = this.strokeColor;
             ret.fillAlpha = this.fillAlpha;
             ret.strokeAlpha = this.strokeAlpha;
+            ret.clip = this.clip;
             ret.ctm = this.ctm;
 
             return ret;
@@ -273,6 +279,7 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
     private boolean _transparencyNotAllowedWarned;
     private boolean _opacityNotAllowedWarned;
     private boolean _blurNotAllowedWarned;
+    private boolean _gradientAlphaNotAllowedWarned;
 
     public PdfBoxFastOutputDevice(float dotsPerPoint, boolean testMode, boolean pdfUaConform, boolean pdfAConform) {
         // Without knowing the PDF/A part, conservatively assume PDF/A-1 which
@@ -1220,6 +1227,10 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
         if (s != null) {
             Shape s1 = _transform.createTransformedShape(s);
             followPath(s1, GraphicsOperation.CLIP);
+
+            PageState state = currentState();
+            Rectangle2D bounds = s1.getBounds2D();
+            state.clip = state.clip == null ? bounds : state.clip.createIntersection(bounds);
         }
     }
 
@@ -1266,19 +1277,70 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
             return;
         }
 
-        PDShading shading = GradientHelper.createLinearGradient(this, getTransform(), backgroundLinearGradient, bounds);
-        _cp.paintGradient(shading);
+        paintGradient(backgroundLinearGradient.getStopPoints(), new AffineTransform(),
+                part -> GradientHelper.createLinearGradient(this, getTransform(), backgroundLinearGradient, bounds, part));
     }
 
     @Override
     public void drawRadialGradient(FSRadialGradient gradient, Shape bounds) {
-        PDShading shading = GradientHelper.createRadialGradient(gradient);
-        AffineTransform matrix = GradientHelper.radialGradientMatrix(this, getTransform(), gradient, bounds);
+        paintGradient(gradient.getStopPoints(),
+                GradientHelper.radialGradientMatrix(this, getTransform(), gradient, bounds),
+                part -> GradientHelper.createRadialGradient(gradient, part));
+    }
+
+    /**
+     * Fills the clip with a shading, through a mask if some of its colors are not opaque.
+     *
+     * @param matrix from the space of the shading to that of the page
+     */
+    private void paintGradient(
+            List<StopPoint> stops, AffineTransform matrix, Function<GradientHelper.Part, PDShading> shading) {
+        boolean alpha = FSLinearGradient.hasAlpha(stops);
+        boolean masked = alpha && isTransparencyAllowed();
+        if (alpha && !masked && !_gradientAlphaNotAllowedWarned) {
+            XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.RENDER_GRADIENT_ALPHA_NOT_ALLOWED_IN_PDFA1);
+            _gradientAlphaNotAllowedWarned = true;
+        }
+
+        PDRectangle area = masked ? getClipOnPage() : null;
+        if (masked && area == null) {
+            return;
+        }
 
         _cp.saveGraphics();
-        _cp.applyPdfMatrix(matrix);
-        _cp.paintGradient(shading);
+        pushState(currentState().copy());
+        // The alpha of a color set before would apply to the shading as well.
+        ensureFillAlpha(1f);
+        if (masked) {
+            try {
+                _cp.setExtGState(GradientHelper.createMask(
+                        _writer, shading.apply(GradientHelper.Part.ALPHA), area, matrix));
+            } catch (IOException e) {
+                throw new PdfContentStreamAdapter.PdfException("paintGradient", e);
+            }
+        }
+        if (!matrix.isIdentity()) {
+            _cp.applyPdfMatrix(matrix);
+        }
+        _cp.paintGradient(shading.apply(
+                alpha && !masked ? GradientHelper.Part.ON_WHITE : GradientHelper.Part.COLOR));
         _cp.restoreGraphics();
+        popState();
+    }
+
+    /**
+     * The part of the page that the clip leaves, a little enlarged, or null if there is none.
+     */
+    private PDRectangle getClipOnPage() {
+        Rectangle2D area = new Rectangle2D.Float(0, 0, pageWidth(), _pageHeight);
+        Rectangle2D clip = currentState().clip;
+        if (clip != null) {
+            area = area.createIntersection(new Rectangle2D.Double(
+                    clip.getX() - 1, clip.getY() - 1, clip.getWidth() + 2, clip.getHeight() + 2));
+        }
+        return area.isEmpty() ? null : new PDRectangle(
+                (float) area.getX(), normalizeY((float) area.getMaxY()),
+                (float) area.getWidth(), (float) area.getHeight());
     }
 
     /**

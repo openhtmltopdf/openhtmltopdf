@@ -275,26 +275,29 @@ public class Breaker {
                     tryToBreakAnywhere = false;
                     break;
 
-                case WORD_BREAKING_NEED_NEW_LINE: {
-                    if (context.getNextWidth() >= lineWidth) {
-                        // If the next word is too great to fit on a line by itself, start wrapping
-                        // here in character breaking mode.
-                        tryToBreakAnywhere = true;
-                        break;
-                    } else {
-                        // Else, finish so it can be put on a new line.
-                        totalWidth += context.getWidth();
+                case WORD_BREAKING_NEED_NEW_LINE:
+                    // The next word goes on a new line, even if it is too long for that as
+                    // well: a word is only broken where there is no other place to break
+                    // the line (CSS Text 3, 5.5).
+                    totalWidth += context.getWidth();
+                    breakResult = BreakTextResult.CONTINUE_WORD_BREAKING_ON_NL;
+                    break LOOP;
+
+                case WORD_BREAKING_UNBREAKABLE: {
+                    if (partStart > originalStart) {
+                        // The end of a broken word is on this line, and the word after it
+                        // does not fit.
+                        context.setEnd(partStart);
+                        context.setUnbreakable(false);
+                        context.setNeedsNewLine(true);
                         breakResult = BreakTextResult.CONTINUE_WORD_BREAKING_ON_NL;
                         break LOOP;
-                    }
-                }
-                case WORD_BREAKING_UNBREAKABLE: {
-                    if (context.getWidth() >= lineWidth ||
+                    } else if ((context.getWidth() >= lineWidth && !context.isAfterBreakOpportunity()) ||
                         context.isFirstCharInLine() ||
                         forceOutput) {
-                        // If the word is too long to fit on a line by itself or
-                        // if we are at the start of a line,
-                        // retry in character breaking mode.
+                        // If the word is too long to fit on a line by itself and there
+                        // is no place to break the line before it, or if we are at the
+                        // start of a line, retry in character breaking mode.
                         tryToBreakAnywhere = true;
                         context.setEnd(savedEnd);
                         continue LOOP;

@@ -78,6 +78,8 @@ public class InlineBoxing {
         // The line is full: its last text finished on it only because the spaces
         // that end it hang, so text that can not wrap must start the next line.
         boolean lineEndsInHangingSpace;
+        // The line may be broken after what is on it so far.
+        boolean lineEndsInBreakOpportunity;
         
         SpaceVariables(int maxWidth) {
             this.remainingWidth = maxWidth;
@@ -233,6 +235,8 @@ public class InlineBoxing {
                     }
 
                     lbContext.setFirstCharInLine(lbContext.getStart() == 0 && !current.line.isContainsContent());
+                    lbContext.setAfterBreakOpportunity(
+                            current.line.isContainsContent() && space.lineEndsInBreakOpportunity);
 
                     int fit = 0;
                     if (lbContext.getStart() == 0) {
@@ -274,6 +278,9 @@ public class InlineBoxing {
                     }
 
                     space.lineEndsInHangingSpace = lbContext.isEndsInHangingSpace();
+                    space.lineEndsInBreakOpportunity = lbContext.getStart() > 0 &&
+                            lbContext.getMaster().charAt(lbContext.getStart() - 1) == ' ' &&
+                            style.getWhitespace() != IdentValue.NOWRAP && style.getWhitespace() != IdentValue.PRE;
 
                     if (lbContext.isNeedsNewLine()) {
                         lbContext.newLine();
@@ -374,6 +381,7 @@ public class InlineBoxing {
 
            space.remainingWidth -= child.getWidth();
            space.lineEndsInHangingSpace = false;
+           space.lineEndsInBreakOpportunity = true;
 
            if (current.layoutBox != null && current.layoutBox.isStartsHere()) {
                space.pendingLeftMBP -= current.layoutBox.getStyle().getMarginBorderPadding(

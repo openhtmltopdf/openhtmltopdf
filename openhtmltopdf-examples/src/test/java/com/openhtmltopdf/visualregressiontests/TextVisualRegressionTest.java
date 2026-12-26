@@ -822,4 +822,13 @@ public class TextVisualRegressionTest {
     public void testLineHeightNormalLineGap() throws IOException {
         assertTrue(vtester.runTest("line-height-normal-line-gap", TestSupport.WITH_LINE_GAP_FONT));
     }
+
+    /**
+     * Tests that a word too long for a line starts on a new line, and is broken only from
+     * there, with <code>overflow-wrap: break-word</code>.
+     */
+    @Test
+    public void testOverflowWrapLongWords() throws IOException {
+        assertTrue(vtester.runTest("overflow-wrap-long-words", TestSupport.WITH_FONT));
+    }
 }
