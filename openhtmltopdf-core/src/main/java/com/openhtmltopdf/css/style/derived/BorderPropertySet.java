@@ -323,6 +323,40 @@ public class BorderPropertySet extends RectPropertySet {
         this._topLeft = topLeft;
     }
 
+    /**
+     * A copy with the radii of the corners of a box shadow: those of the box grow by the
+     * spread, or shrink if it is negative. A sharp corner stays sharp, and one that is
+     * almost sharp grows by less (CSS Backgrounds 3, 6.1.1).
+     *
+     * @param bounds the border box
+     */
+    public BorderPropertySet withSpreadRadii(Rectangle bounds, float spread) {
+        if (spread == 0 || !hasBorderRadius()) {
+            return this;
+        }
+        BorderPropertySet result = normalizedInstance(new Rectangle(bounds.width, bounds.height));
+        result._topLeft = spreadCorner(result._topLeft, spread);
+        result._topRight = spreadCorner(result._topRight, spread);
+        result._bottomRight = spreadCorner(result._bottomRight, spread);
+        result._bottomLeft = spreadCorner(result._bottomLeft, spread);
+        return result;
+    }
+
+    private static BorderRadiusCorner spreadCorner(BorderRadiusCorner corner, float spread) {
+        return new BorderRadiusCorner(spreadRadius(corner.left(), spread), spreadRadius(corner.right(), spread));
+    }
+
+    private static float spreadRadius(float radius, float spread) {
+        if (radius <= 0) {
+            return 0;
+        }
+        if (radius < spread) {
+            float missing = radius / spread - 1;
+            return radius + spread * (1 + missing * missing * missing);
+        }
+        return Math.max(0, radius + spread);
+    }
+
     public BorderPropertySet normalizedInstance(Rectangle bounds) {
         float factor = 1;
 

@@ -57,6 +57,13 @@ public interface OutputDevice {
             BorderPropertySet border);
 
     public void paintBoxShadow(RenderingContext c, Box box);
+
+    /**
+     * Draws a blurred box shadow whose rectangle, before the blur, has its top left at
+     * x and y. The default draws nothing.
+     */
+    default public void drawBlurredShadow(BlurredShadow shadow, int x, int y, FSColor color) {
+    }
     
     public void paintReplacedElement(RenderingContext c, BlockBox box);
     

@@ -405,6 +405,17 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
     }
 
     @Override
+    public void drawBlurredShadow(BlurredShadow shadow, int x, int y, FSColor color) {
+        Rectangle2D bounds = shadow.getBounds();
+        Paint oldPaint = _graphics.getPaint();
+        setColor(color);
+        _graphics.setPaint(new BlurredShadowPaint(shadow, x, y, _graphics.getColor()));
+        _graphics.fill(new Rectangle2D.Double(
+                x + bounds.getX(), y + bounds.getY(), bounds.getWidth(), bounds.getHeight()));
+        _graphics.setPaint(oldPaint);
+    }
+
+    @Override
     public void drawLinearGradient(FSLinearGradient lg, Shape bounds) {
         List<StopPoint> stopPoints = lg.getStopPoints();
 

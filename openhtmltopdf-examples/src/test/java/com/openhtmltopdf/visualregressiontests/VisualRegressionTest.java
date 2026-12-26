@@ -1135,6 +1135,15 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests blurred box-shadows: with rounded corners, spread, several shadows, a box
+     * smaller than the blur, opacity and a transform.
+     */
+    @Test
+    public void testBoxShadowBlur() throws IOException {
+        assertTrue(vt.runTest("box-shadow-blur"));
+    }
+
+    /**
      * Tests the opacity property: an element and its content are painted as one
      * transparency group, so overlapping children do not show through each other;
      * nested opacity multiplies; it composes with rgba colors and transforms; a box
