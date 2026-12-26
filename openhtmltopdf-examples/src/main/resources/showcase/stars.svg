@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140mm" height="79mm" viewBox="0 0 140 79">
+  <g fill="#fff">
+    <circle cx="6" cy="5" r="0.5" fill-opacity="0.8"/>
+    <circle cx="30" cy="4.5" r="0.4" fill-opacity="0.6"/>
+    <circle cx="58" cy="6" r="0.45" fill-opacity="0.7"/>
+    <circle cx="133" cy="6" r="0.5" fill-opacity="0.8"/>
+    <circle cx="103" cy="31" r="0.5" fill-opacity="0.7"/>
+    <circle cx="90" cy="39" r="0.4" fill-opacity="0.5"/>
+    <circle cx="118" cy="41" r="0.5" fill-opacity="0.6"/>
+    <circle cx="40" cy="47" r="0.4" fill-opacity="0.5"/>
+    <circle cx="14" cy="45" r="0.45" fill-opacity="0.5"/>
+    <circle cx="133" cy="51" r="0.4" fill-opacity="0.5"/>
+    <circle cx="56" cy="49" r="0.35" fill-opacity="0.4"/>
+    <circle cx="131" cy="36" r="0.35" fill-opacity="0.6"/>
+    <circle cx="96" cy="47" r="0.35" fill-opacity="0.4"/>
+    <circle cx="4" cy="28" r="0.35" fill-opacity="0.5"/>
+    <circle cx="120" cy="3.5" r="0.35" fill-opacity="0.5"/>
+    <circle cx="82" cy="24" r="0.35" fill-opacity="0.5"/>
+    <path d="M98 14.1 L98.42 15.58 L99.9 16 L98.42 16.42 L98 17.9 L97.58 16.42 L96.1 16 L97.58 15.58z" fill-opacity="0.9"/>
+    <path d="M134 21.6 L134.31 22.69 L135.4 23 L134.31 23.31 L134 24.4 L133.69 23.31 L132.6 23 L133.69 22.69z" fill-opacity="0.8"/>
+    <path d="M72 41.4 L72.35 42.65 L73.6 43 L72.35 43.35 L72 44.6 L71.65 43.35 L70.4 43 L71.65 42.65z" fill-opacity="0.7"/>
+    <path d="M124 58.7 L124.29 59.71 L125.3 60 L124.29 60.29 L124 61.3 L123.71 60.29 L122.7 60 L123.71 59.71z" fill-opacity="0.6"/>
+    <path d="M88 5.9 L88.24 6.76 L89.1 7 L88.24 7.24 L88 8.1 L87.76 7.24 L86.9 7 L87.76 6.76z" fill-opacity="0.7"/>
+  </g>
+</svg>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Welcome to Northbridge City Library</title>
+<meta name="subject" content="How to join, opening hours and contact, in English and Arabic" />
+<meta name="author" content="Northbridge City Library" />
+<meta name="description" content="Welcome leaflet of Northbridge City Library in English and Arabic" />
+<style>
+:root {
+  --teal: #0b5c66;
+  --sea: #1583a0;
+  --sand: #f7f0e1;
+  --ink: #1e2a30;
+  --rose: #c2476b;
+}
+
+@page {
+  size: A5;
+  margin: 11mm 11mm 14mm;
+  @bottom-center { content: "Northbridge City Library · library.example.com"; font: 8pt 'Source Sans Pro'; color: #5b6970; }
+}
+
+body { margin: 0; font: 10pt/1.45 'Source Sans Pro'; color: var(--ink); }
+h1, h2, th { font-family: 'Karla'; font-weight: 700; }
+
+/* Arabic: its own font, written from right to left. */
+[lang=ar] { font-family: 'Noto Naskh Arabic'; font-size: 10.5pt; line-height: 1.55; }
+[lang=ar] :is(h1, h2, th) { font-family: 'Noto Naskh Arabic'; font-weight: 400; }
+
+header { display: flex; justify-content: space-between; align-items: center; padding: 5mm 7mm;
+         border-radius: 3mm; color: #fff; background: linear-gradient(100deg, var(--teal), var(--sea)); }
+h1 { margin: 0; font-size: 19pt; line-height: 1.15; }
+header p { margin: 1mm 0 0; }
+header [lang=ar] h1 { font-size: 22pt; }
+
+.languages { display: flex; gap: 7mm; margin-top: 5mm; }
+.languages > div { flex: 1; }
+
+h2 { margin: 4mm 0 1.5mm; font-size: 12pt; color: var(--teal); }
+[lang=ar] h2 { font-size: 14pt; }
+h2:first-child { margin-top: 0; }
+p { margin: 0 0 2mm; }
+
+ol, ul { margin: 0; padding-inline-start: 6mm; }
+li { padding-inline-start: 1mm; margin-bottom: 1mm; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: start; font-size: 8pt; color: #5b6970; padding: 1mm 2mm; border-bottom: 0.4mm solid var(--teal); }
+[lang=ar] th { font-size: 9.5pt; }
+td { padding: 1.4mm 2mm; border-bottom: 0.2mm solid #d8d2c4; }
+td { white-space: nowrap; }
+tr:nth-child(even) td { background: var(--sand); }
+
+/* The bar is at the start of the line: left in English, right in Arabic. */
+.tip { margin-top: 4mm; padding: 2.5mm 4mm; background: var(--sand);
+       border: 0 solid var(--rose); border-inline-start-width: 1.2mm; }
+
+footer { margin-top: 5mm; padding-top: 3mm; border-top: 0.3mm solid #d8d2c4; text-align: center; }
+a { color: var(--sea); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Welcome to your library</h1>
+    <p>Northbridge City Library</p>
+  </div>
+  <div lang="ar" dir="rtl">
+    <h1>مرحبا بكم في مكتبتكم</h1>
+    <p>مكتبة مدينة نورثبريدج</p>
+  </div>
+</header>
+
+<div class="languages">
+  <div>
+    <h2>Join in three steps</h2>
+    <ol>
+      <li>Bring a photo ID.</li>
+      <li>Fill in the form at the front desk.</li>
+      <li>Take your card with you. It is free.</li>
+    </ol>
+
+    <h2>In the library</h2>
+    <ul>
+      <li>Free wireless internet</li>
+      <li>A corner for children</li>
+      <li>A quiet room to study</li>
+    </ul>
+
+    <h2>Opening hours</h2>
+    <table>
+      <thead><tr><th>Day</th><th>Hours</th></tr></thead>
+      <tbody>
+        <tr><td>Monday to Friday</td><td>9:00 to 19:00</td></tr>
+        <tr><td>Saturday</td><td>10:00 to 16:00</td></tr>
+        <tr><td>Sunday</td><td>Closed</td></tr>
+      </tbody>
+    </table>
+
+    <p class="tip">You can borrow up to 12 books for four weeks.</p>
+  </div>
+
+  <div lang="ar" dir="rtl">
+    <h2>الانضمام في ثلاث خطوات</h2>
+    <ol>
+      <li>أحضر بطاقة هوية تحمل صورتك.</li>
+      <li>املأ الاستمارة عند مكتب الاستقبال.</li>
+      <li>استلم بطاقتك. إنها مجانية.</li>
+    </ol>
+
+    <h2>في المكتبة</h2>
+    <ul>
+      <li>إنترنت لاسلكي مجاني</li>
+      <li>ركن للأطفال</li>
+      <li>قاعة هادئة للدراسة</li>
+    </ul>
+
+    <h2>ساعات العمل</h2>
+    <table>
+      <thead><tr><th>اليوم</th><th>الساعات</th></tr></thead>
+      <tbody>
+        <tr><td>الاثنين إلى الجمعة</td><td>من 9:00 إلى 19:00</td></tr>
+        <tr><td>السبت</td><td>من 10:00 إلى 16:00</td></tr>
+        <tr><td>الأحد</td><td>مغلق</td></tr>
+      </tbody>
+    </table>
+
+    <p class="tip">يمكنك استعارة 12 كتابا لمدة أربعة أسابيع.</p>
+  </div>
+</div>
+
+<footer>
+  4 Market Square, Northbridge NB1 1AA ·
+  <a href="mailto:library@example.com" title="Send an e-mail to the library">library@example.com</a>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Tidewater Community Energy: Annual report 2026</title>
+<style>
+:root {
+  --navy: #14294b;
+  --teal: #0f8b8d;
+  --mint: #3dbba3;
+  --amber: #f2a541;
+  --coral: #e4572e;
+  --ink: #26303d;
+  --muted: #6d7887;
+  --paper: #f2f5f8;
+}
+
+@page {
+  size: A4;
+  margin: 15mm 16mm 18mm;
+
+  @bottom-right { content: counter(page); font: 700 9pt 'Karla'; color: #14294b; }
+  @bottom-left { content: "Tidewater Community Energy · Annual report 2026"; font: 8pt 'Source Sans Pro'; color: #6d7887; }
+  /* The area that collects the footnotes of a page. */
+  @footnote { border-top: 0.2mm solid #b9c2cc; padding-top: 1.5mm; margin-top: 3mm; }
+}
+
+body { margin: 0; font: 9.5pt/1.45 'Source Sans Pro'; color: var(--ink); }
+h1, h2, h3, th, .kpi b, .tag { font-family: 'Karla'; font-weight: 700; }
+h2 { font-size: 13pt; color: var(--navy); margin: 0 0 3mm; }
+
+/* Cover band: a linear gradient, and a sun that is a radial gradient in a circle. */
+.cover { position: relative; height: 58mm; border-radius: 4mm; overflow: hidden; color: #fff;
+         background: linear-gradient(120deg, var(--navy) 0 45%, var(--teal) 100%); }
+.cover .sun { position: absolute; right: 14mm; top: -16mm; width: 62mm; height: 62mm; border-radius: 50%;
+              background: radial-gradient(circle, #ffd27a 0 30%, var(--amber) 55%, var(--coral) 100%); opacity: 0.9; }
+.cover .text { position: absolute; left: 10mm; top: 11mm; }
+.cover p { margin: 0; font-size: 11pt; letter-spacing: 0.6pt; text-transform: uppercase; }
+h1 { margin: 2mm 0 0; font-size: 31pt; line-height: 1.05; }
+
+/* Key figures: cards that overlap the cover. */
+.kpis { display: flex; gap: 4mm; margin: -11mm 6mm 8mm; position: relative; }
+.kpi { flex: 1; background: #fff; border-radius: 2.5mm; padding: 3.5mm 4mm;
+       box-shadow: 0 1.2mm 4mm rgba(20, 41, 75, 0.25); }
+.kpi b { display: block; font-size: 17pt; white-space: nowrap; color: var(--navy); }
+.kpi span { color: var(--muted); }
+sub { line-height: 0; }
+.tag { display: inline-block; font-size: 7.5pt; padding: 0.2mm 1.8mm; border-radius: 2mm; margin-top: 1.5mm;
+       color: var(--teal); background: color-mix(in srgb, var(--mint) 22%, white); }
+
+.row { display: flex; gap: 6mm; margin-bottom: 8mm; }
+.panel { background: var(--paper); border-radius: 3mm; padding: 5mm; break-inside: avoid; }
+
+/* Bar chart: the height of each bar is calculated from its --v. */
+.bars { display: flex; align-items: flex-end; gap: 1.8mm; height: 56mm; border-bottom: 0.3mm solid var(--navy); }
+.bars div { flex: 1; text-align: center; font-size: 7.5pt; color: var(--muted); }
+.bars i { display: block; height: calc(var(--v) * 9.5mm); border-radius: 1mm 1mm 0 0;
+          background: linear-gradient(to top, var(--teal), var(--mint)); }
+.bars .peak i { background: linear-gradient(to top, var(--coral), var(--amber)); }
+.months { display: flex; gap: 1.8mm; margin-top: 1mm; }
+.months span { flex: 1; text-align: center; font-size: 7.5pt; color: var(--muted); }
+
+.legend { list-style: none; margin: 3mm 0 0; padding: 0; }
+.legend li { display: flex; justify-content: space-between; padding: 0.6mm 0; }
+.legend i { display: inline-block; width: 2.6mm; height: 2.6mm; border-radius: 50%; margin-right: 2mm; background: var(--c); }
+
+/* Two text columns with footnotes at the bottom of the page. */
+.story { column-count: 2; column-gap: 8mm; text-align: justify; }
+.story + h2 { margin-top: 7mm; }
+.newpage { padding-bottom: 2.5mm; }
+.story h3 { font-size: 10.5pt; color: var(--teal); margin: 0 0 1mm; }
+.story p { margin: 0 0 2.5mm; }
+.story p:has(+ .next) { margin-bottom: 0; }
+/* An empty block starts the second column. */
+.story .next { break-before: column; }
+.note { float: footnote; font-size: 8pt; text-align: left; color: var(--muted); }
+::footnote-call { counter-increment: footnote; content: counter(footnote); font-size: 6.5pt; vertical-align: super; color: var(--coral); }
+::footnote-marker { content: counter(footnote) "  "; color: var(--coral); }
+
+table { width: 100%; border-collapse: collapse; margin-bottom: 8mm; }
+th { font-size: 7.5pt; text-transform: uppercase; text-align: left; color: var(--muted);
+     padding: 1.5mm 2mm; border-bottom: 0.4mm solid var(--navy); }
+td { padding: 1.9mm 2mm; border-bottom: 0.2mm solid #d5dbe2; }
+.sites :is(th, td):nth-child(n+3), .money :is(th, td):nth-child(n+2) { text-align: right; }
+.sites td:last-child { width: 48mm; }
+.meter { height: 2.6mm; border-radius: 1.3mm; background: #dfe5eb; }
+.meter i { display: block; height: 100%; width: calc(var(--p) * 1%); border-radius: 1.3mm; background: var(--teal); }
+/* Rows that contain a "new" tag. */
+tr:has(.tag) td { background: color-mix(in srgb, var(--amber) 12%, white); }
+tr:has(.tag) .meter i { background: var(--amber); }
+
+/* One euro of income as a stacked bar: flex-grow is the share. */
+.euro { display: flex; height: 9mm; color: #fff; font: 700 9pt/9mm 'Karla'; }
+.euro div { flex: var(--p); padding-left: 2.5mm; background: var(--c); }
+.euro div:first-child { border-radius: 2mm 0 0 2mm; }
+.euro div:last-child { border-radius: 0 2mm 2mm 0; }
+.key { margin: 3mm 0 0; color: var(--muted); }
+.money { margin-top: 4mm; }
+.money i { display: inline-block; width: 2.6mm; height: 2.6mm; border-radius: 50%; margin-right: 2mm; background: var(--c); }
+.money tr:first-child td, .plans b { font-family: 'Karla'; font-weight: 700; color: var(--navy); }
+
+/* A time line: the dots sit on the top border. */
+.plans { display: flex; gap: 5mm; }
+.plans div { flex: 1; position: relative; padding-top: 4mm; border-top: 0.6mm solid var(--teal); }
+.plans div::before { content: ""; position: absolute; left: 0; top: -1.8mm; width: 3mm; height: 3mm;
+                     border-radius: 50%; background: #fff; border: 0.6mm solid var(--teal); }
+.plans b { display: block; }
+.newpage { break-before: page; }
+
+.invite { display: flex; justify-content: space-between; align-items: center; margin-top: 9mm; padding: 5mm 7mm;
+          border-radius: 3mm; color: #fff; background: linear-gradient(120deg, var(--navy) 0 45%, var(--teal) 100%);
+          break-inside: avoid; }
+.invite h2 { color: #fff; margin: 0 0 1mm; }
+.invite p { margin: 0; }
+.invite .date { font: 700 12pt 'Karla'; text-align: right; color: var(--amber); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="sun"></div>
+  <div class="text">
+    <p>Tidewater Community Energy</p>
+    <h1>Annual report<br />2026</h1>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><b>48.6 GWh</b><span>electricity generated</span><br /><span class="tag">+12 % on 2025</span></div>
+  <div class="kpi"><b>9,240</b><span>member households</span><br /><span class="tag">+860 members</span></div>
+  <div class="kpi"><b>17,900 t</b><span>CO<sub>2</sub> avoided</span><br /><span class="tag">+1,950 t</span></div>
+  <div class="kpi"><b>3.1 %</b><span>dividend per share</span><br /><span class="tag">2025: 2.8 %</span></div>
+</div>
+
+<div class="row">
+  <div class="panel" style="flex: 3">
+    <h2>Generation by month, GWh</h2>
+    <div class="bars">
+      <div style="--v: 3.1">3.1<i></i></div>
+      <div style="--v: 3.4">3.4<i></i></div>
+      <div style="--v: 4.0">4.0<i></i></div>
+      <div style="--v: 4.3">4.3<i></i></div>
+      <div style="--v: 4.6">4.6<i></i></div>
+      <div style="--v: 4.8">4.8<i></i></div>
+      <div style="--v: 4.9" class="peak">4.9<i></i></div>
+      <div style="--v: 4.6">4.6<i></i></div>
+      <div style="--v: 4.2">4.2<i></i></div>
+      <div style="--v: 3.9">3.9<i></i></div>
+      <div style="--v: 3.5">3.5<i></i></div>
+      <div style="--v: 3.3">3.3<i></i></div>
+    </div>
+    <div class="months">
+      <span>Jan</span><span>Feb</span><span>Mar</span><span>Apr</span><span>May</span><span>Jun</span>
+      <span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span>
+    </div>
+  </div>
+  <div class="panel" style="flex: 2">
+    <h2>Where it came from</h2>
+    <svg xmlns="http://www.w3.org/2000/svg" width="42mm" height="42mm" viewBox="0 0 42 42" style="display: block; margin: 0 auto">
+      <g fill="none" stroke-width="7" transform="rotate(-90 21 21)">
+        <circle cx="21" cy="21" r="15.915" stroke="#14294b" stroke-dasharray="52 48"/>
+        <circle cx="21" cy="21" r="15.915" stroke="#f2a541" stroke-dasharray="31 69" stroke-dashoffset="-52"/>
+        <circle cx="21" cy="21" r="15.915" stroke="#0f8b8d" stroke-dasharray="12 88" stroke-dashoffset="-83"/>
+        <circle cx="21" cy="21" r="15.915" stroke="#e4572e" stroke-dasharray="5 95" stroke-dashoffset="-95"/>
+      </g>
+      <text x="21" y="20.5" text-anchor="middle" font-family="Karla" font-weight="700" font-size="6.5" fill="#14294b">48.6</text>
+      <text x="21" y="25.5" text-anchor="middle" font-family="Source Sans Pro" font-size="3.4" fill="#6d7887">GWh</text>
+    </svg>
+    <ul class="legend">
+      <li><span><i style="--c: #14294b"></i>Wind</span> 52 %</li>
+      <li><span><i style="--c: #f2a541"></i>Solar</span> 31 %</li>
+      <li><span><i style="--c: #0f8b8d"></i>Hydro</span> 12 %</li>
+      <li><span><i style="--c: #e4572e"></i>Biogas</span> 5 %</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Our sites</h2>
+<table class="sites">
+  <thead>
+    <tr><th>Site</th><th>Source</th><th>Capacity</th><th>Output, GWh</th><th>Share of output</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Saltmarsh Wind Farm</td><td>Wind</td><td>9.6 MW</td><td>25.3</td><td><div class="meter"><i style="--p: 52"></i></div></td></tr>
+    <tr><td>Harbour Roofs</td><td>Solar</td><td>8.2 MW</td><td>9.4</td><td><div class="meter"><i style="--p: 19"></i></div></td></tr>
+    <tr><td>Quarry Field <span class="tag">new</span></td><td>Solar</td><td>5.0 MW</td><td>5.7</td><td><div class="meter"><i style="--p: 12"></i></div></td></tr>
+    <tr><td>Millrace Weir</td><td>Hydro</td><td>1.4 MW</td><td>5.8</td><td><div class="meter"><i style="--p: 12"></i></div></td></tr>
+    <tr><td>Greenacre Digester</td><td>Biogas</td><td>0.4 MW</td><td>2.4</td><td><div class="meter"><i style="--p: 5"></i></div></td></tr>
+  </tbody>
+</table>
+
+<h2 class="newpage">The year in brief</h2>
+<div class="story">
+  <h3>A windy spring, a bright summer</h3>
+  <p>Our five sites fed 48.6 GWh into the grid, more than in any year since the cooperative was
+  founded.<span class="note">Metered at the grid connection points, after transformer losses.</span>
+  The turbines at Saltmarsh ran at full output on 71 days. July was the strongest month: the new
+  solar field at Quarry Field came on line in May and reached its planned output within six weeks.</p>
+  <p>The weir at Millrace was closed for nine days in September while the fish pass was rebuilt.
+  It has worked without a fault since.</p>
+  <div class="next"></div>
+  <h3>More members, lower prices</h3>
+  <p>860 households joined us in 2026. Every member now buys electricity at the member tariff,
+  which we lowered by 1.2 cents per kWh in April.<span class="note">Against the standard tariff
+  of the regional supplier on 1 April 2026.</span> The general meeting in March will vote on a
+  dividend of 3.1 % per share.</p>
+  <p>Next year we will add battery storage at Saltmarsh, so that wind power from the night can be
+  sold in the morning peak.</p>
+</div>
+
+<h2>Income and spending</h2>
+<div class="panel">
+  <div class="euro">
+    <div style="--p: 41; --c: #14294b">41 c</div>
+    <div style="--p: 27; --c: #0f8b8d">27 c</div>
+    <div style="--p: 19; --c: #f2a541">19 c</div>
+    <div style="--p: 13; --c: #e4572e">13 c</div>
+  </div>
+  <p class="key">Of each euro of income, 41 cents paid for operation and maintenance, 27 cents repaid
+  loans, 19 cents built new sites and 13 cents went to our members as dividend.</p>
+</div>
+
+<table class="money">
+  <thead>
+    <tr><th>Thousand EUR</th><th>2026</th><th>2025</th><th>Change</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Income from electricity</td><td>5,820</td><td>5,190</td><td>+12 %</td></tr>
+    <tr><td><i style="--c: #14294b"></i>Operation and maintenance</td><td>2,386</td><td>2,210</td><td>+8 %</td></tr>
+    <tr><td><i style="--c: #0f8b8d"></i>Loan repayments</td><td>1,571</td><td>1,540</td><td>+2 %</td></tr>
+    <tr><td><i style="--c: #f2a541"></i>New sites</td><td>1,106</td><td>820</td><td>+35 %</td></tr>
+    <tr><td><i style="--c: #e4572e"></i>Dividend to members</td><td>757</td><td>620</td><td>+22 %</td></tr>
+  </tbody>
+</table>
+
+<h2>Plans for 2027</h2>
+<div class="plans">
+  <div><b>March</b>General meeting votes on the dividend</div>
+  <div><b>June</b>Battery storage at Saltmarsh, 4 MWh</div>
+  <div><b>September</b>Solar panels on 40 more harbour roofs</div>
+  <div><b>November</b>Planning application for a second wind site</div>
+</div>
+
+<div class="invite">
+  <div>
+    <h2>Come to the general meeting</h2>
+    <p>Every member has one vote, whatever the number of shares.</p>
+  </div>
+  <div class="date">18 March 2027, 6 pm<br />Harbour Hall, Northbridge</div>
+</div>
+
+</body>
+</html>
