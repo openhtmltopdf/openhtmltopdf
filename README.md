@@ -13,10 +13,9 @@ using CSS 2.1 (and later standards) for layout and formatting, outputting to PDF
 
 ## DISCLAIMER
 
-OpenHTMLtoPDF uses a custom engine to render HTML/CSS (rather than WebKit/Blink/etc.). This engine is not as
-well-maintained or fully-featured, but it is much lighter, allowing it to run significantly faster than alternatives (
-e.g. none of our code pays any attention to JavaScript). As a result, some not-so-gentle massaging is required to
-achieve parity between the PDF output and what is seen in a web browser.
+OpenHTMLtoPDF uses its own engine to render HTML/CSS, not a browser engine such as WebKit or Blink. It runs inside the
+JVM without a browser process, but it supports only a part of what browsers do, and it does not run JavaScript.
+Expect to adapt a web page before its PDF output looks like it does in a browser.
 
 Flexbox is supported from version 1.4.0, with [some limits](https://github.com/openhtmltopdf/openhtmltopdf/wiki/Flexbox).
 CSS grid is not supported: a web page that uses it must be re-adapted to flexbox, HTML tables or 'floating' inline
@@ -101,25 +100,25 @@ Useful builder options:
   Both need fonts registered with `useFont`, as the standard fonts are then disabled.
 + `useSVGDrawer(new BatikSVGDrawer())` (module `openhtmltopdf-svg-support`) renders SVG images.
 
-JPEG, PNG, GIF, BMP and TIFF images work out of the box.
+JPEG, PNG, GIF and BMP images work out of the box, TIFF images from Java 9 on.
 An image in another format is embedded too when an ImageIO plugin on the classpath can read it,
 for example WebP with `com.twelvemonkeys.imageio:imageio-webp`.
 
-## DIFFERENCES WITH FLYING SAUCER
+## FEATURES
 
-+ Uses the well-maintained and open-source (LGPL compatible) PDFBOX as PDF library, rather than iText.
-+ Proper support for generating accessible PDFs (Section 508, PDF/UA, WCAG 2.0).
-+ Proper support for generating PDF/A standards compliant PDFs.
-+ New, faster renderer means this project can be several times faster for very large documents.
-+ Better support for CSS3 transforms.
-+ Automatic visual regression testing of PDFs, with many end-to-end tests.
-+ Ability to insert pages for cut-off content.
-+ Built-in plugins for SVG and MathML.
-+ Font fallback support.
-+ Limited support for RTL and bi-directional documents.
-+ On the negative side, no support for OpenType fonts.
-+ Footnote support.
-+ Much more. See changelog below.
++ PDF output with [Apache PDFBox](https://pdfbox.apache.org/), image output with Java2D.
++ Tagged, accessible PDFs (PDF/UA) and archival PDFs (PDF/A).
++ Paged media: page margin boxes, running elements, footnotes, repeated table headers and footers, control over page
+  breaks, and extra pages for content that is cut off at the page edge.
++ Flexbox, CSS transforms, custom properties and `calc()`, cascade layers, gradients and shadows.
++ SVG and MathML through optional modules.
++ Font fallback, ligatures and optional kerning.
++ Right-to-left and bidirectional text, with some limits, through an optional module.
++ Visual regression tests that compare the rendered PDFs.
+
+Not supported: CSS grid, JavaScript, and OpenType fonts with CFF outlines (usually `.otf` files).
+
+The [documentation wiki](https://github.com/openhtmltopdf/openhtmltopdf/wiki) has the details.
 
 ## LICENSE
 

@@ -542,6 +542,8 @@ public class PdfBoxFontResolver implements FontResolver, Closeable {
         private final FSCacheEx<String, FSCacheValue> _metricsCache;
 
         private PdfBoxKerning _kerning;
+        private PdfBoxLigatures _ligatures;
+        private boolean _ligaturesRead;
 
         @Override
         public String toString() {
@@ -778,6 +780,19 @@ public class PdfBoxFontResolver implements FontResolver, Closeable {
             }
 
             return _kerning;
+        }
+
+        /**
+         * The ligatures of this font, read once, or null when PDFBox must apply them.
+         * Realizes the font if required.
+         */
+        PdfBoxLigatures getLigatures() {
+            if (!_ligaturesRead) {
+                _ligatures = PdfBoxLigatures.of(getFont());
+                _ligaturesRead = true;
+            }
+
+            return _ligatures;
         }
     }
 }
