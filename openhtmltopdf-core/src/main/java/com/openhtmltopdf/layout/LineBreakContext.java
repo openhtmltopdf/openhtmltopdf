@@ -55,6 +55,7 @@ public class LineBreakContext {
     private boolean _finishedInCharBreakingMode;
     private boolean _endsInHangingSpace;
     private boolean _isFirstChar;
+    private boolean _afterBreakOpportunity;
     private boolean _atomic;
     private int _followingGlueWidth;
     private byte _textDirection = BidiSplitter.LTR;
@@ -332,6 +333,18 @@ public class LineBreakContext {
      */
     public boolean isFinishedInCharBreakingMode() {
         return _finishedInCharBreakingMode;
+    }
+
+    /**
+     * Whether the text follows other content on its line and the line may be broken
+     * between the two.
+     */
+    public boolean isAfterBreakOpportunity() {
+        return _afterBreakOpportunity;
+    }
+
+    public void setAfterBreakOpportunity(boolean afterBreakOpportunity) {
+        _afterBreakOpportunity = afterBreakOpportunity;
     }
 
     /**
