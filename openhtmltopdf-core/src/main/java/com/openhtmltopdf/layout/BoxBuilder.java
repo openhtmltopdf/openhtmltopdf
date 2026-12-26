@@ -1685,8 +1685,9 @@ public class BoxBuilder {
      * The summary of a details element that is closed, else null. Without a summary, nothing
      * would show that there is content left out, so such an element counts as open.
      */
-    private static Node findSummaryOfClosedDetails(Element element) {
-        if (!"details".equals(element.getNodeName()) || element.hasAttribute("open")) {
+    private static Node findSummaryOfClosedDetails(LayoutContext c, Element element) {
+        if (!"details".equals(element.getNodeName()) || element.hasAttribute("open") ||
+            c.getSharedContext().isOpenAllDetails()) {
             return null;
         }
         Node child = element.getFirstChild();
@@ -1739,7 +1740,7 @@ public class BoxBuilder {
         Node working = parent.getFirstChild();
         CreateChildrenContext context = null;
 
-        Node onlyChild = findSummaryOfClosedDetails(parent);
+        Node onlyChild = findSummaryOfClosedDetails(c, parent);
         if (onlyChild != null) {
             working = onlyChild;
         }

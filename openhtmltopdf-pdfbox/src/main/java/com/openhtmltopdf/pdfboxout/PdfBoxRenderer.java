@@ -227,6 +227,7 @@ public class PdfBoxRenderer implements Closeable, PageSupplier {
             _sharedContext.setDPI(DEFAULT_PDF_POINTS_PER_INCH * _dotsPerPoint);
             _sharedContext.setDotsPerPixel(state._dotsPerPixel);
             _sharedContext.setRenderLimits(state._renderLimits);
+            _sharedContext.setOpenAllDetails(state._openAllDetails);
             _sharedContext.setPrint(true);
             _sharedContext.setInteractive(false);
 

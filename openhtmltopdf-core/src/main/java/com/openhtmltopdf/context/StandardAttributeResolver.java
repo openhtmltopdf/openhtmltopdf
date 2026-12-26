@@ -46,6 +46,8 @@ public class StandardAttributeResolver implements AttributeResolver {
      */
     private UserInterface ui;
 
+    private final boolean openAllDetails;
+
     /**
      * Constructor for the StandardAttributeResolver object
      *
@@ -54,6 +56,15 @@ public class StandardAttributeResolver implements AttributeResolver {
      * @param ui  PARAM
      */
     public StandardAttributeResolver(NamespaceHandler nsh, UserAgentCallback uac, UserInterface ui) {
+        this(nsh, uac, ui, false);
+    }
+
+    /**
+     * @param openAllDetails whether every details element seems to have the open attribute
+     */
+    public StandardAttributeResolver(
+            NamespaceHandler nsh, UserAgentCallback uac, UserInterface ui, boolean openAllDetails) {
+        this.openAllDetails = openAllDetails;
         this.nsh = nsh;
         this.uac = uac;
         this.ui = ui;
@@ -67,11 +78,16 @@ public class StandardAttributeResolver implements AttributeResolver {
      * @return The attributeValue value
      */
     public String getAttributeValue(Object e, String attrName) {
-        return nsh.getAttributeValue((Element) e, attrName);
+        return withOpenDetails(e, attrName, nsh.getAttributeValue((Element) e, attrName));
+    }
+
+    private String withOpenDetails(Object e, String attrName, String value) {
+        return value == null && openAllDetails && "open".equals(attrName) &&
+               "details".equals(((Element) e).getNodeName()) ? "" : value;
     }
     
     public String getAttributeValue(Object e, String namespaceURI, String attrName) {
-        return nsh.getAttributeValue((Element)e, namespaceURI, attrName);
+        return withOpenDetails(e, attrName, nsh.getAttributeValue((Element)e, namespaceURI, attrName));
     }
 
     /**

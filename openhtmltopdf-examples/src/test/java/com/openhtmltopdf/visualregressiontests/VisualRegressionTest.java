@@ -2487,6 +2487,18 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests that openAllDetails shows the content of closed details elements, with the marker
+     * and the styles of open ones.
+     */
+    @Test
+    public void testDetailsOpenAll() throws IOException {
+        assertTrue(vt.runTest("details-open-all", builder -> {
+            TestSupport.WITH_FONT.configure(builder);
+            builder.openAllDetails(true);
+        }));
+    }
+
+    /**
      * Tests that a closed details element shows only its summary, and the summary's marker.
      */
     @Test

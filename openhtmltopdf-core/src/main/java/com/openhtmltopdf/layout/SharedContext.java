@@ -124,6 +124,8 @@ public class SharedContext {
      */
     private boolean usingFsNamedDestination;
 
+    private boolean openAllDetails;
+
 	public String _preferredTransformerFactoryImplementationClass = null;
 	public String _preferredDocumentBuilderFactoryImplementationClass = null;
 
@@ -596,6 +598,17 @@ public class SharedContext {
 	public void setUnicodeToTitleTransformer(FSTextTransformer tr) {
 		this._unicodeToTitleTransformer = tr;
 	}
+
+    /**
+     * Whether closed <code>details</code> elements are rendered as open ones.
+     */
+    public boolean isOpenAllDetails() {
+        return openAllDetails;
+    }
+
+    public void setOpenAllDetails(boolean openAllDetails) {
+        this.openAllDetails = openAllDetails;
+    }
 
     public boolean isUsingFsNamedDestination() {
         return usingFsNamedDestination;

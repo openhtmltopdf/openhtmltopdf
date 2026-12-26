@@ -72,6 +72,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 		public Consumer<Diagnostic> _diagnosticConsumer;
 		public Hyphenator _hyphenator;
 		public RenderLimits _renderLimits = RenderLimits.DEFAULT;
+		public boolean _openAllDetails = false;
     }
 
 	protected final TBaseRendererBuilderState state;
@@ -140,6 +141,19 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	 */
 	public final TFinalClass defaultTextDirection(TextDirection textDirection) {
 		state._textDirection = textDirection == TextDirection.RTL;
+		return (TFinalClass) this;
+	}
+
+	/**
+	 * Whether to render every <code>details</code> element as if it had the <code>open</code>
+	 * attribute. A reader cannot open one in the output, so by default the content of a closed
+	 * one is missing there: only its <code>summary</code> is shown. Turned off by default.
+	 *
+	 * @param open
+	 * @return this for method chaining
+	 */
+	public final TFinalClass openAllDetails(boolean open) {
+		state._openAllDetails = open;
 		return (TFinalClass) this;
 	}
 
