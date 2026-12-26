@@ -1651,24 +1651,27 @@ public class PdfBoxAccessibilityHelper {
     }
 
     /**
-     * Sorts items that have a DOM node by document order, leaving items
-     * without a DOM node (anonymous boxes, text runs) in their original
-     * positions. This avoids Comparator transitivity issues that arise
-     * when mixing DOM-based and index-based ordering in a single sort.
+     * Sorts items that have a place in the DOM by document order, leaving the others
+     * (lines, text runs) in their original positions. This avoids Comparator
+     * transitivity issues that arise when mixing DOM-based and index-based ordering
+     * in a single sort.
      */
     private static <T extends AbstractTreeItem> void sortByDomOrder(List<T> children) {
         if (children.size() < 2) {
             return;
         }
 
-        // Collect anchored items (those with a DOM node) and their positions.
+        // Collect anchored items (those with a place in the DOM) and their positions.
         List<Integer> anchoredIndices = new ArrayList<>();
         List<T> anchoredItems = new ArrayList<>();
+        Map<T, DomPosition> positions = new IdentityHashMap<>();
 
         for (int i = 0; i < children.size(); i++) {
-            if (getDomNode(children.get(i)) != null) {
+            DomPosition position = getDomPosition(children.get(i));
+            if (position != null) {
                 anchoredIndices.add(i);
                 anchoredItems.add(children.get(i));
+                positions.put(children.get(i), position);
             }
         }
 
@@ -1677,21 +1680,7 @@ public class PdfBoxAccessibilityHelper {
         }
 
         // Sort anchored items by DOM document order.
-        Collections.sort(anchoredItems, new Comparator<T>() {
-            @Override
-            public int compare(T a, T b) {
-                Node nodeA = getDomNode(a);
-                Node nodeB = getDomNode(b);
-
-                short pos = nodeA.compareDocumentPosition(nodeB);
-                if ((pos & Node.DOCUMENT_POSITION_FOLLOWING) != 0) {
-                    return -1;
-                } else if ((pos & Node.DOCUMENT_POSITION_PRECEDING) != 0) {
-                    return 1;
-                }
-                return 0;
-            }
-        });
+        anchoredItems.sort(Comparator.comparing(positions::get));
 
         // Write sorted anchored items back into their original slots.
         for (int i = 0; i < anchoredIndices.size(); i++) {
@@ -1699,14 +1688,62 @@ public class PdfBoxAccessibilityHelper {
         }
     }
 
-    private static Node getDomNode(AbstractTreeItem item) {
-        if (item instanceof AbstractStructualElement) {
-            Box box = ((AbstractStructualElement) item).box;
-            if (box != null && box.getElement() != null) {
-                return box.getElement();
+    /**
+     * Where a node starts or ends in the document. These are the places of tags in the
+     * source, so their order is total.
+     */
+    private static class DomPosition implements Comparable<DomPosition> {
+        private final Node node;
+        private final boolean end;
+
+        DomPosition(Node node, boolean end) {
+            this.node = node;
+            this.end = end;
+        }
+
+        @Override
+        public int compareTo(DomPosition other) {
+            if (node == other.node) {
+                return Boolean.compare(end, other.end);
+            }
+
+            short pos = node.compareDocumentPosition(other.node);
+            if ((pos & Node.DOCUMENT_POSITION_CONTAINED_BY) != 0) {
+                // The other node is inside this one.
+                return end ? 1 : -1;
+            } else if ((pos & Node.DOCUMENT_POSITION_CONTAINS) != 0) {
+                return other.end ? -1 : 1;
+            } else if ((pos & Node.DOCUMENT_POSITION_FOLLOWING) != 0) {
+                return -1;
+            } else if ((pos & Node.DOCUMENT_POSITION_PRECEDING) != 0) {
+                return 1;
+            }
+            return 0;
+        }
+    }
+
+    private static DomPosition getDomPosition(AbstractTreeItem item) {
+        Box box = item instanceof AbstractStructualElement ? ((AbstractStructualElement) item).box : null;
+        if (box == null) {
+            return null;
+        } else if (box.getElement() != null && !box.isAnonymous()) {
+            // The element of generated content is the one it is generated in.
+            return new DomPosition(box.getElement(), "after".equals(box.getPseudoElementOrClass()));
+        } else if (box instanceof BlockBox && box.getParent() != null) {
+            // An anonymous block holds what follows the block before it, or what comes
+            // first in its parent.
+            for (Box previous = box.getPreviousSibling(); previous != null; previous = previous.getPreviousSibling()) {
+                if (previous.getElement() != null && !previous.isAnonymous()) {
+                    return new DomPosition(previous.getElement(), !"before".equals(previous.getPseudoElementOrClass()));
+                }
+            }
+            for (Box parent = box.getParent(); parent != null; parent = parent.getParent()) {
+                if (parent.getElement() != null) {
+                    return new DomPosition(parent.getElement(), false);
+                }
             }
         }
-        return null;
+        return box.getElement() != null ? new DomPosition(box.getElement(), false) : null;
     }
 
     /**
