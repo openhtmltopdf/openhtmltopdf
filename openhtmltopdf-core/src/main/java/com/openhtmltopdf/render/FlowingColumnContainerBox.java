@@ -13,7 +13,6 @@ import java.util.TreeMap;
 
 import com.openhtmltopdf.css.constants.CSSName;
 import com.openhtmltopdf.css.constants.IdentValue;
-import com.openhtmltopdf.layout.BlockFormattingContext;
 import com.openhtmltopdf.layout.FloatManager;
 import com.openhtmltopdf.layout.FloatManager.BoxOffset;
 import com.openhtmltopdf.layout.LayoutContext;
@@ -272,12 +271,12 @@ public class FlowingColumnContainerBox extends BlockBox {
         return Math.min(page.getBottom(c), page.getBottom() - footnoteReserve.getOrDefault(pageIdx, 0));
     }
 
-    private int adjustUnbalanced(LayoutContext c, Box child, int colGap, int colWidth, int columnCount, int xStart) {
+    private int adjustUnbalanced(LayoutContext c, Box child, int colGap, int colWidth, int columnCount) {
         // At the start of this method we have one long column in child.
         // This method works by going through the boxes and adjusting their position
         // into the current column.
         
-        final int startY = this.getAbsY();
+        final int startY = child.getAbsY();
         final List<PageBox> pages = c.getRootLayer().getPages();
         
         final boolean haveFloats = 
@@ -309,7 +308,7 @@ public class FlowingColumnContainerBox extends BlockBox {
                 c.isPrint() ? findFootnotes(store.breaks) : Collections.<Box, List<BlockBox>>emptyMap();
         final boolean haveFootnotes = !footnotes.isEmpty();
 
-        if (child.getHeight() <= colHeight && !haveFootnotes) {
+        if (child.getHeight() <= colHeight && !haveFootnotes && !hasForcedBreak(store.breaks)) {
             // We fit in the first column.
             return child.getHeight();
         }
@@ -323,6 +322,11 @@ public class FlowingColumnContainerBox extends BlockBox {
             }
             return this.getChild().getHeight();
         }
+
+        // What follows the last break opportunity, such as a bottom margin or padding.
+        final Box lastBox = store.breaks.get(store.breaks.size() - 1).box;
+        final int trailing = Math.max(0, child.getAbsY() + child.getHeight() -
+                (lastBox.getAbsY() + lastBox.getBorderBoxHeight(c)));
 
         // Add our first column.
         ColumnPosition current = new ColumnPosition(colIdx, /* copy-from */ colStart, /* copy-to */ colStart, colHeight, pageIdx);
@@ -420,8 +424,7 @@ public class FlowingColumnContainerBox extends BlockBox {
                 
                 if (nextYHeight > maxColHeight ||
                     endPage ||
-                    ch.getStyle().isColumnBreakAfter() ||
-                    next.getStyle().isColumnBreakBefore()) {
+                    isForcedBreakBetween(ch, next)) {
                     // We have moved past the bottom of the current column (or explicit break).
                     // Time for a new column.
                     // FIXME: What if box doesn't fit in new column either?
@@ -447,7 +450,9 @@ public class FlowingColumnContainerBox extends BlockBox {
                         // We need the y top of the new column.
                         PageBox page = pages.get(newPageIdx);
                         int pasteY = needNewPage ? page.getTop() : current.pasteY;
-                        int copyY  = next.getAbsY();
+                        int copyY  = isForcedBreakBetween(ch, next) ?
+                                columnContentTop(c, firstWithHeight(c, store.breaks, i + 1), true) :
+                                columnContentTop(c, next, false);
                         
                         current = new ColumnPosition(newColIdx, copyY, pasteY,
                                 columnBottom(c, page, newPageIdx, footnoteReserve) - pasteY, newPageIdx);
@@ -508,18 +513,103 @@ public class FlowingColumnContainerBox extends BlockBox {
             layoutFloats(columnMap, this.getPersistentBFC(), columnCount, colWidth, colGap);
         }
 
-        return finalHeight;
+        int lastBottom = lastBox.getAbsY() + lastBox.getBorderBoxHeight(c);
+        int columnBottom = current.pasteY + current.maxColHeight;
+        return Math.max(finalHeight, Math.min(lastBottom + trailing, columnBottom) - startY);
+    }
+
+    private boolean hasForcedBreak(List<ColumnBreakOpportunity> breaks) {
+        for (int i = 1; i < breaks.size(); i++) {
+            if (isForcedBreakBetween(breaks.get(i - 1).box, breaks.get(i).box)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a column break is forced between two boxes that follow each other: by
+     * break-after on the first or a box that ends with it, or by break-before on the
+     * second or a box that starts with it.
+     */
+    private boolean isForcedBreakBetween(Box box, Box next) {
+        return isForcedBreak(box, false) || isForcedBreak(next, true);
+    }
+
+    private boolean isForcedBreak(Box start, boolean before) {
+        boolean forced = false;
+
+        for (Box box = start; box != null && box != _child; box = box.getParent()) {
+            if (box instanceof FlowingColumnBox) {
+                // The breaks inside columns nested in ours belong to those columns.
+                forced = false;
+                continue;
+            }
+
+            // The style of a line box is that of its block, which may have other lines.
+            if (!(box instanceof LineBox) &&
+                (before ? box.getStyle().isColumnBreakBefore() : box.getStyle().isColumnBreakAfter())) {
+                forced = true;
+            }
+
+            Box parent = box.getParent();
+            if (parent != null && !(parent instanceof FlowingColumnContainerBox) &&
+                parent.getChild(before ? 0 : parent.getChildCount() - 1) != box) {
+                break;
+            }
+        }
+
+        return forced;
+    }
+
+    /**
+     * The box that comes to the top of a column after a forced break. An empty box that is
+     * there for the break only, such as &lt;div style="break-before: column">&lt;/div>, is
+     * skipped: margins collapse through it.
+     */
+    private Box firstWithHeight(LayoutContext c, List<ColumnBreakOpportunity> breaks, int index) {
+        Box box = breaks.get(index).box;
+        for (int i = index; i < breaks.size() - 1; i++) {
+            Box next = breaks.get(i + 1).box;
+            if (!(box instanceof BlockBox) || box.getBorderBoxHeight(c) > 0 || isForcedBreakBetween(box, next)) {
+                break;
+            }
+            box = next;
+        }
+        return box;
+    }
+
+    /**
+     * The y position in the long column of what comes to the top of a new column that
+     * starts with the given box: the border edge of the outermost box that starts with it.
+     * Its top margin is kept after a forced break only.
+     */
+    private int columnContentTop(LayoutContext c, Box first, boolean forced) {
+        int top = first.getAbsY();
+        int margin = 0;
+
+        for (Box box = first; box != null && !(box instanceof FlowingColumnBox); box = box.getParent()) {
+            if (box instanceof BlockBox) {
+                top = Math.min(top, box.getAbsY() + (int) box.getMargin(c).top());
+                margin = Math.max(margin, (int) box.getStyleMargin(c).top());
+            }
+            if (box.getParent() == null || box.getParent().getChild(0) != box) {
+                break;
+            }
+        }
+
+        return forced ? top - margin : top;
+    }
+
+    /** Columns are a block formatting context, the margins inside stay inside. */
+    @Override
+    protected boolean isMayCollapseMarginsWithChildren() {
+        return false;
     }
 
     @Override
-    public void layout(LayoutContext c, int contentStart) {
-        countLayout(c);
-        BlockFormattingContext bfc = new BlockFormattingContext(this, c);
-        c.pushBFC(bfc);
-        
-        addBoxID(c);
-        
-        this.calcDimensions(c);
+    protected void layoutChildren(LayoutContext c, int contentStart) {
+        setState(Box.CHILDREN_FLUX);
 
         int colCount = getStyle().columnCount();
         int colGapCount = colCount - 1;
@@ -534,8 +624,9 @@ public class FlowingColumnContainerBox extends BlockBox {
         _child.setContainingLayer(this.getContainingLayer());
         _child.setContentWidth(colWidth);
         _child.setColumnWidth(colWidth);
-        _child.setAbsX(this.getAbsX());
-        _child.setAbsY(this.getAbsY());
+        _child.setX(0);
+        _child.setY(0);
+        _child.calcCanvasLocation();
 
         // Restore the override we found: columns nested in columns would otherwise
         // switch pagination back on in the middle of the outer columns.
@@ -547,10 +638,10 @@ public class FlowingColumnContainerBox extends BlockBox {
             c.setIsPrintOverride(printOverride);
         }
 
-        int height = adjustUnbalanced(c, _child, (int) colGap, colWidth, colCount, this.getLeftMBP() + this.getX());
+        int height = adjustUnbalanced(c, _child, (int) colGap, colWidth, colCount);
         _child.setHeight(0);
         this.setHeight(height);
-        c.popBFC();
+        setState(Box.DONE);
     }
 
     public void setOnlyChild(LayoutContext c, FlowingColumnBox child) {

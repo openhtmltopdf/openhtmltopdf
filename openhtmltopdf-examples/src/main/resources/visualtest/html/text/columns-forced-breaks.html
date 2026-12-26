@@ -1,0 +1,27 @@
+<html>
+<head>
+<style>
+@page { size: 360px 480px; margin: 10px; }
+body { margin: 0; font: 13px/17px TestFont; }
+p, h3 { margin: 0 0 8px; font-size: 13px; }
+.c { column-count: 2; column-gap: 20px; background: #eee; }
+.p { background: #ffcc80; padding: 6px; }
+</style>
+</head>
+<body>
+<!-- A break before a block with content, and by an empty block. -->
+<div class="c"><p>One</p><h3 style="break-before: column">Next</h3><p>Two</p></div>
+<div>After</div>
+<div class="c" style="background: #e8eaf6"><p>One</p><div style="break-before: column"></div><h3>Next</h3></div>
+<div>After</div>
+<!-- After a block, and after one that ends with others. -->
+<div class="c" style="column-count: 3"><p style="break-after: column">A</p><div style="break-after: column"><p>B</p><p>B2</p></div><ul style="margin: 0"><li>C<br/>C2</li><li>D</li></ul></div>
+<div>After</div>
+<!-- Margins, border and padding of the container, and of a block at the top of a column. -->
+<div class="c" style="margin: 20px 15px; border: 3px solid #1565c0; padding: 8px"><p class="p">One</p><div class="p" style="break-before: column; margin-top: 12px; background: #c8e6c9"><p>Next</p><p style="border: 1px solid">Two</p></div></div>
+<div>After</div>
+<!-- Beside floats. -->
+<div class="c"><div style="float: left; width: 40px; height: 25px; background: #ffcc80">F</div><p>One one one one one one one one</p><p style="break-before: column"><span style="float: right; width: 40px; height: 25px; background: #90caf9">G</span>Next next next next next next</p></div>
+<div>After</div>
+</body>
+</html>

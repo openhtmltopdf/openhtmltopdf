@@ -131,6 +131,13 @@ public class UrlAwareLineBreakIteratorTest extends TestCase {
     }
 
 
+    public void testNext_TimesAndAmounts() throws Exception {
+        assertBreaksCorrectly("9:00 to 19:00, 5\u20ac",
+                new String[] {"9:00 ", "to ", "19:00, ", "5\u20ac"});
+        assertBreaksCorrectly("Note:text", new String[] {"Note:", "text"});
+    }
+
+
     private void assertBreaksCorrectly(String input, String[] segments) {
         FSTextBreaker iterator = new UrlAwareLineBreakIterator(BreakIterator.getLineInstance(Locale.US));
         iterator.setText(input);

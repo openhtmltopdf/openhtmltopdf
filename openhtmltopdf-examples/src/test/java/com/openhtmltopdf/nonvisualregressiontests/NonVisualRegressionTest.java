@@ -550,11 +550,10 @@ public class NonVisualRegressionTest {
 
             PDPage page0 = doc.getPage(0);
             PDPage page1 = doc.getPage(1);
-            PDPage page2 = doc.getPage(2);
 
+            assertEquals(2, doc.getNumberOfPages());
             assertEquals(1, page0.getAnnotations().size());
             assertEquals(1, page1.getAnnotations().size());
-            assertEquals(0, page2.getAnnotations().size());
 
             assertThat(page0.getAnnotations().get(0), instanceOf(PDAnnotationWidget.class));
             assertThat(page1.getAnnotations().get(0), instanceOf(PDAnnotationWidget.class));

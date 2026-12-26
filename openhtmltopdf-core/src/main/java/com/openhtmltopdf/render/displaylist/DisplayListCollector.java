@@ -1,6 +1,6 @@
 package com.openhtmltopdf.render.displaylist;
 
-import java.awt.Rectangle;
+import java.awt.Shape;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -144,7 +144,7 @@ public class DisplayListCollector {
 		    layerPageEnd = page;
 		}
 
-		Rectangle parentClip = layer.getMaster().getParentClipBox(c, layer.getParent());
+		Shape parentClip = layer.getMaster().getParentClipBox(c, layer.getParent());
 
         if (parentClip != null) {
             // There is a clip in effect, so use it.
@@ -318,7 +318,7 @@ public class DisplayListCollector {
 	    
 	    boolean pushedClip = false;
 
-	    Rectangle clipBox = floater.getParentClipBox(c, floater.getContainingLayer());
+	    Shape clipBox = floater.getParentClipBox(c, floater.getContainingLayer());
 
 	    if (clipBox != null) {
             // There is a clip in effect, so use it.

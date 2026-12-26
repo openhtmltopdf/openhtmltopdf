@@ -1,0 +1,19 @@
+<html>
+<head>
+<style>
+@page { size: 360px 240px; margin: 10px; }
+body { margin: 0; font: 13px/17px TestFont; }
+.o { overflow: hidden; border-radius: 24px; width: 150px; height: 60px; background: #eee; margin: 0 12px 10px 0; float: left; }
+.o div { background: #c2185b; height: 30px; }
+</style>
+</head>
+<body>
+<!-- Blocks, floats, positioned and translucent content end at the rounded corners. -->
+<div class="o"><div></div></div>
+<div class="o" style="border: 6px solid #1565c0; width: 138px; height: 48px"><div style="height: 60px"></div></div>
+<div class="o"><div style="float: left; width: 150px"></div></div>
+<div class="o" style="position: relative"><div style="position: absolute; top: 0; left: 0; width: 100%"></div></div>
+<div class="o"><div style="opacity: 0.5; height: 60px"></div></div>
+<div class="o" style="border-radius: 24px 0"><div style="overflow: hidden; border-radius: 24px 0 0 24px; margin-left: 30px; height: 60px"><div style="float: left; width: 100%; height: 60px; background: #43a047"></div></div></div>
+</body>
+</html>

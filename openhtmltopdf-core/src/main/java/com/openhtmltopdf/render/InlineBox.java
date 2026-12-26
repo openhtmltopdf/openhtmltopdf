@@ -215,11 +215,32 @@ public class InlineBox implements Styleable {
                 getTextDirection());
     }
 
-    private int getMaxCharWidth(LayoutContext c, String s) {
+    /**
+     * The width of the text with its letter-spacing and word-spacing. Rounded up, so that
+     * the sum over the words of a line is not less than the width of the line.
+     */
+    private int getSpacedTextWidth(LayoutContext c, String s, TextSpacing spacing) {
+        return getTextWidth(c, s) + (int) Math.ceil(spacing.extra(s));
+    }
+
+    /**
+     * The width of the widest part of a word that can not be broken.
+     */
+    private int getMinWordWidth(LayoutContext c, String word, int wordWidth, TextSpacing spacing) {
+        if (getStyle().getWordWrap() == IdentValue.BREAK_WORD) {
+            return getMaxCharWidth(c, word, spacing);
+        } else if (getStyle().isWordBreakAll()) {
+            return getMaxBreakAllWidth(c, word, spacing);
+        } else {
+            return wordWidth;
+        }
+    }
+
+    private int getMaxCharWidth(LayoutContext c, String s, TextSpacing spacing) {
         char[] chars = s.toCharArray();
         int result = 0;
         for (int i = 0; i < chars.length; i++) {
-            int width = getTextWidth(c, Character.toString(chars[i]));
+            int width = getSpacedTextWidth(c, Character.toString(chars[i]), spacing);
             if (width > result) {
                 result = width;
             }
@@ -276,7 +297,7 @@ public class InlineBox implements Styleable {
     public int getTrailingSpaceWidth(LayoutContext c) {
         if (_text.length() > 0 && _text.charAt(_text.length()-1) == ' ') {
             // Must match what calcMinWidthFromWordLength counted for the space.
-            return getSpaceWidth(c) + (int) TextSpacing.from(getStyle(), c).extraForSeparator();
+            return getSpaceWidth(c) + (int) Math.ceil(TextSpacing.from(getStyle(), c).extraForSeparator());
         } else {
             return 0;
         }
@@ -308,15 +329,8 @@ public class InlineBox implements Styleable {
                 currentWord += '-';
             }
             
-            int wordWidth = getTextWidth(c, currentWord);
-            int minWordWidth;
-            if (getStyle().getWordWrap() == IdentValue.BREAK_WORD) {
-                minWordWidth = getMaxCharWidth(c, currentWord);
-            } else if (getStyle().isWordBreakAll()) {
-                minWordWidth = getMaxBreakAllWidth(c, currentWord, spacing);
-            } else {
-                minWordWidth = (int) (wordWidth + spacing.extra(currentWord));
-            }
+            int wordWidth = getSpacedTextWidth(c, currentWord, spacing);
+            int minWordWidth = getMinWordWidth(c, currentWord, wordWidth, spacing);
 
             if (spaceCount > 0) {
                 if (includeWS) {
@@ -351,20 +365,13 @@ public class InlineBox implements Styleable {
                 }
             }
             if (spaceCount > 0 && spaceWidth == -1) {
-                spaceWidth = getSpaceWidth(c) + (int) spacing.extraForSeparator();
+                spaceWidth = getSpaceWidth(c) + (int) Math.ceil(spacing.extraForSeparator());
             }
         }
 
         String currentWord = text.substring(last);
-        int wordWidth = getTextWidth(c, currentWord);
-        int minWordWidth;
-        if (getStyle().getWordWrap() == IdentValue.BREAK_WORD) {
-            minWordWidth = getMaxCharWidth(c, currentWord);
-        } else if (getStyle().isWordBreakAll()) {
-            minWordWidth = getMaxBreakAllWidth(c, currentWord, spacing);
-        } else {
-            minWordWidth = (int) (wordWidth + spacing.extra(currentWord));
-        }
+        int wordWidth = getSpacedTextWidth(c, currentWord, spacing);
+        int minWordWidth = getMinWordWidth(c, currentWord, wordWidth, spacing);
         if (spaceCount > 0) {
             if (includeWS) {
                 for (int i = 0; i < spaceCount; i++) {
@@ -432,10 +439,7 @@ public class InlineBox implements Styleable {
             if (piece.charAt(piece.length() - 1) == Breaker.SOFT_HYPHEN) {
                 piece += '-';
             }
-            int width = getStyle().getWordWrap() == IdentValue.BREAK_WORD ?
-                    getMaxCharWidth(c, piece) :
-                    getStyle().isWordBreakAll() ? getMaxBreakAllWidth(c, piece, spacing) :
-                    (int) (getTextWidth(c, piece) + spacing.extra(piece));
+            int width = getMinWordWidth(c, piece, getSpacedTextWidth(c, piece, spacing), spacing);
             if (last == 0) {
                 firstPiece = width;
             }
@@ -462,7 +466,7 @@ public class InlineBox implements Styleable {
         for (int i = 0; i <= breaks.size(); i++) {
             int end = i < breaks.size() ? breaks.get(i) : word.length();
             String part = word.substring(last, end);
-            result = Math.max(result, (int) (getTextWidth(c, part) + spacing.extra(part)));
+            result = Math.max(result, getSpacedTextWidth(c, part, spacing));
             last = end;
         }
         return result;

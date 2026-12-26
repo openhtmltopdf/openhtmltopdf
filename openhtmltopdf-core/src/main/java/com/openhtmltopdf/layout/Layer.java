@@ -822,11 +822,16 @@ public class Layer {
 
     public void trimEmptyPages(CssContext c, int maxYHeight) {
         // Empty pages may result when a "keep together" constraint
-        // cannot be satisfied and is dropped
+        // cannot be satisfied and is dropped, or when a margin at the end of the
+        // document does not fit on the last page.
         List<PageBox> pages = getPages();
+        int bottom = calcBottomWithoutEndMargins(c);
         for (int i = pages.size() - 1; i > 0; i--) {
             PageBox page = pages.get(i);
-            if (page.getTop() >= maxYHeight) {
+            if (page.getTop() >= maxYHeight ||
+                (page.getTop() >= bottom &&
+                 !isPageStartedByForcedBreak(page.getTop()) &&
+                 page.getFootnoteAreaHeight() == 0)) {
                 if (page == getLastRequestedPage()) {
                     setLastRequestedPage(null);
                 }
@@ -835,6 +840,16 @@ public class Layer {
                 break;
             }
         }
+    }
+
+    private int calcBottomWithoutEndMargins(CssContext c) {
+        int bottom = getMaster().getBottomWithoutEndMargins(c);
+        for (Layer child : getChildren()) {
+            if (child.getMaster().getStyle().isAbsolute()) {
+                bottom = Math.max(bottom, child.getMaster().calcPaintingInfo(c, true).getOuterMarginCorner().height);
+            }
+        }
+        return bottom;
     }
 
     public void trimPageCount(int newPageCount) {

@@ -1,0 +1,26 @@
+<html>
+<head>
+<style>
+@page { size: 320px 220px; margin: 10px; }
+body { margin: 0; font: 13px/17px TestFont; }
+body > div { background: #eee; margin-bottom: 6px; }
+div > div { width: 150px; background: #a5d6a7; }
+</style>
+</head>
+<body>
+<!-- The side that is not auto keeps its margin. -->
+<div>
+<div style="margin-left: auto; margin-right: 40px">right 40</div>
+<div style="margin-right: auto; margin-left: 40px">left 40</div>
+<div style="margin: 0 auto">both auto</div>
+<div style="margin-left: auto; margin-right: 10%; padding: 0 10px; border: 1px solid">right 10%</div>
+<table style="margin-left: auto; margin-right: 40px; background: #ffcc80"><tr><td>table</td></tr></table>
+</div>
+<!-- No room left for the auto margin. -->
+<div><div style="width: 280px; margin-left: auto; margin-right: 40px">too wide</div></div>
+<div dir="rtl">
+<div style="margin-left: auto; margin-right: 40px">rtl, right 40</div>
+<div style="margin-right: auto; margin-left: 40px">rtl, left 40</div>
+</div>
+</body>
+</html>

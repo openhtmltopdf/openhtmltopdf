@@ -23,7 +23,7 @@ public class UrlAwareLineBreakIterator implements FSTextBreaker {
     @Override
     public int next() {
         int next = nextCandidate();
-        while (next != BreakIterator.DONE && isBreakBesideQuote(next)) {
+        while (next != BreakIterator.DONE && (isBreakBesideQuote(next) || isBreakInNumber(next))) {
             next = nextCandidate();
         }
         return next;
@@ -41,6 +41,23 @@ public class UrlAwareLineBreakIterator implements FSTextBreaker {
         char before = text.charAt(pos - 1);
         char after = text.charAt(pos);
         return isQuote(before) || (isQuote(after) && !Character.isWhitespace(before));
+    }
+
+    /**
+     * The JDK breaker allows a break inside a time or a ratio, as in {@code 19:|00}, and
+     * between an amount and its currency sign, as in {@code 5|€}. Unicode line breaking
+     * (UAX #14, LB25) does not.
+     */
+    private boolean isBreakInNumber(int pos) {
+        if (pos <= 0 || pos >= text.length()) {
+            return false;
+        }
+        char before = text.charAt(pos - 1);
+        char after = text.charAt(pos);
+        if (before == ':' || before == ';') {
+            return pos > 1 && Character.isDigit(text.charAt(pos - 2)) && Character.isDigit(after);
+        }
+        return Character.isDigit(before) && Character.getType(after) == Character.CURRENCY_SYMBOL;
     }
 
     private static boolean isQuote(char c) {

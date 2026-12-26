@@ -2,6 +2,7 @@ package com.openhtmltopdf.render.displaylist;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.util.EnumSet;
 import java.util.List;
@@ -191,7 +192,7 @@ public class DisplayListPainter {
     	c.getOutputDevice().popTransformLayer();
     }
     
-    private void pushClipRect(RenderingContext c, Rectangle clip) {
+    private void pushClipRect(RenderingContext c, Shape clip) {
         debugOnly("pushing clip rect", clip);
         c.getOutputDevice().pushClip(clip);
     }

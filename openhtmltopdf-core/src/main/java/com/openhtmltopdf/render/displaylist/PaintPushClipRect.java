@@ -1,15 +1,15 @@
 package com.openhtmltopdf.render.displaylist;
 
-import java.awt.Rectangle;
+import java.awt.Shape;
 
 public final class PaintPushClipRect implements DisplayListOperation {
-	private final Rectangle clipBox;
+	private final Shape clipBox;
 	
-	public PaintPushClipRect(Rectangle clipBox) {
+	public PaintPushClipRect(Shape clipBox) {
 		this.clipBox = clipBox;
 	}
 	
-	public Rectangle getClipBox() {
+	public Shape getClipBox() {
 		return this.clipBox;
 	}
 }

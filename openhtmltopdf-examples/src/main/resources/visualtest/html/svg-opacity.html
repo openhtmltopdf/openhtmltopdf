@@ -1,0 +1,22 @@
+<html>
+<head>
+<style>
+@page { size: 360px 150px; margin: 10px; }
+body { margin: 0; font: 13px/17px TestFont; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="130">
+<clipPath id="c"><circle cx="30" cy="30" r="25"/></clipPath>
+<!-- One color. -->
+<circle cx="30" cy="30" r="25" fill="#c06" opacity="0.5"/>
+<circle cx="50" cy="30" r="25" fill="none" stroke="#06c" stroke-width="6" opacity="0.5"/>
+<line x1="90" y1="10" x2="150" y2="50" stroke="#090" stroke-width="10" opacity="0.3"/>
+<g opacity="0.5"><g opacity="0.5"><rect x="160" y="10" width="40" height="40"/></g></g>
+<g opacity="0.5"><rect x="210" y="10" width="40" height="40" fill="green" fill-opacity="0.5"/></g>
+<!-- With a clip path, followed by something else. -->
+<g transform="translate(5,65)"><rect width="60" height="60" fill="#c06" opacity="0.5" clip-path="url(#c)"/></g>
+<rect x="80" y="70" width="50" height="40" fill="#06c"/>
+</svg>
+</body>
+</html>

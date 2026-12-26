@@ -2,6 +2,7 @@ package com.openhtmltopdf.render.simplepainter;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ public class SimplePainter {
     
     public void paintLayer(RenderingContext c, Layer layer) {
         Box master = layer.getMaster();
-        Rectangle parentClip = layer.getMaster().getParentClipBox(c, layer.getParent());
+        Shape parentClip = layer.getMaster().getParentClipBox(c, layer.getParent());
         
         if (parentClip != null) {
             c.getOutputDevice().pushClip(parentClip);

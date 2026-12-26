@@ -56,7 +56,7 @@ public class FreeMarkerGeneratorTest {
         }
 
         try (PDDocument doc = Loader.loadPDF(pdfFile)) {
-            assertEquals(6, doc.getNumberOfPages());
+            assertEquals(5, doc.getNumberOfPages());
         }
     }
 

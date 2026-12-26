@@ -1095,9 +1095,14 @@ public class PdfBoxAccessibilityHelper {
                 child.tbodies.forEach(tbody -> finishTreeItems(tbody.children, child));
                 finishTreeItems(child.tfoot.children, child);
             } else {
-                finishTreeItem(child.thead, child);
+                // A table without a head or foot gets no empty element for it.
+                if (!child.thead.children.isEmpty()) {
+                    finishTreeItem(child.thead, child);
+                }
                 finishTreeItems(child.tbodies, child);
-                finishTreeItem(child.tfoot, child);
+                if (!child.tfoot.children.isEmpty()) {
+                    finishTreeItem(child.tfoot, child);
+                }
             }
         }
     }
