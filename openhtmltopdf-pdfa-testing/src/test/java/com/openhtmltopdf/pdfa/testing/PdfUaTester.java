@@ -62,6 +62,10 @@ public class PdfUaTester {
     }
 
     private boolean run(String resource) throws Exception {
+        return run(resource, builder -> { });
+    }
+
+    private boolean run(String resource, java.util.function.Consumer<PdfRendererBuilder> config) throws Exception {
         byte[] htmlBytes;
         try (InputStream is = PdfUaTester.class.getResourceAsStream("/html/" + resource + ".html")) {
             if (is == null) {
@@ -91,6 +95,7 @@ public class PdfUaTester {
 
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         builder.toStream(baos);
+        config.accept(builder);
         builder.run();
         byte[] pdfBytes = baos.toByteArray();
 
@@ -236,6 +241,24 @@ public class PdfUaTester {
     @Test
     public void testBoxShadowBlurPdfUa1() throws Exception {
         assertTrue(run("box-shadow-blur"));
+    }
+
+    /**
+     * The notes with the content of closed details elements are tagged, beside a link too.
+     */
+    @Test
+    public void testDetailsNotePdfUa1() throws Exception {
+        assertTrue(run("pdfua-details-note",
+                builder -> builder.renderClosedDetails(PdfRendererBuilder.ClosedDetails.AS_ANNOTATION)));
+
+        try (PDDocument doc = Loader.loadPDF(new File("target/test/pdf/pdfua-details-note--PDFUA_1.pdf"))) {
+            List<String> types = new ArrayList<>();
+            for (PDAnnotation annot : doc.getPage(0).getAnnotations()) {
+                types.add(annot.getSubtype());
+            }
+            // The link comes last, so that it is above the note.
+            assertEquals(java.util.Arrays.asList("Highlight", "Highlight", "Link"), types);
+        }
     }
 
     /**

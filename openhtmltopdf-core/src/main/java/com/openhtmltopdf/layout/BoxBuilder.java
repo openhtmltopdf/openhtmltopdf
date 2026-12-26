@@ -61,6 +61,7 @@ import com.openhtmltopdf.newtable.TableCellBox;
 import com.openhtmltopdf.newtable.TableColumn;
 import com.openhtmltopdf.newtable.TableRowBox;
 import com.openhtmltopdf.newtable.TableSectionBox;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.ClosedDetails;
 import com.openhtmltopdf.render.AnonymousBlockBox;
 import com.openhtmltopdf.render.BlockBox;
 import com.openhtmltopdf.render.Box;
@@ -1685,9 +1686,9 @@ public class BoxBuilder {
      * The summary of a details element that is closed, else null. Without a summary, nothing
      * would show that there is content left out, so such an element counts as open.
      */
-    private static Node findSummaryOfClosedDetails(LayoutContext c, Element element) {
+    public static Node findSummaryOfClosedDetails(SharedContext c, Element element) {
         if (!"details".equals(element.getNodeName()) || element.hasAttribute("open") ||
-            c.getSharedContext().isOpenAllDetails()) {
+            c.getClosedDetails() == ClosedDetails.SHOW) {
             return null;
         }
         Node child = element.getFirstChild();
@@ -1740,7 +1741,7 @@ public class BoxBuilder {
         Node working = parent.getFirstChild();
         CreateChildrenContext context = null;
 
-        Node onlyChild = findSummaryOfClosedDetails(c, parent);
+        Node onlyChild = findSummaryOfClosedDetails(c.getSharedContext(), parent);
         if (onlyChild != null) {
             working = onlyChild;
         }

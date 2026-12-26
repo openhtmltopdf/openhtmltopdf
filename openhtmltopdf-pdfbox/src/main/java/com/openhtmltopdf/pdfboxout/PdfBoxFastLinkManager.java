@@ -2,7 +2,9 @@ package com.openhtmltopdf.pdfboxout;
 
 import com.openhtmltopdf.extend.NamespaceHandler;
 import com.openhtmltopdf.extend.ReplacedElement;
+import com.openhtmltopdf.layout.BoxBuilder;
 import com.openhtmltopdf.layout.SharedContext;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.ClosedDetails;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
 import com.openhtmltopdf.pdfboxout.PdfBoxLinkManager.IPdfBoxElementWithShapedLinks;
 import com.openhtmltopdf.pdfboxout.quads.KongAlgo;
@@ -23,12 +25,15 @@ import org.apache.pdfbox.pdmodel.PDResources;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.common.filespecification.PDComplexFileSpecification;
 import org.apache.pdfbox.pdmodel.common.filespecification.PDEmbeddedFile;
+import org.apache.pdfbox.pdmodel.graphics.color.PDColor;
+import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 import org.apache.pdfbox.pdmodel.interactive.action.PDAction;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionGoTo;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionJavaScript;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationFileAttachment;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationHighlight;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceDictionary;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream;
@@ -66,9 +71,9 @@ public class PdfBoxFastLinkManager {
     private final Map<String, PDComplexFileSpecification> _embeddedFiles;
 
     /**
-     * The lazily created appearance dict for emedded files.
+     * The lazily created appearance dict for embedded files and the notes of details elements.
      */
-    private PDAppearanceDictionary _embeddedFileAppearance;
+    private PDAppearanceDictionary _emptyAppearance;
 
     public PdfBoxFastLinkManager(SharedContext ctx, float dotsPerPoint, Box root, PdfBoxFastOutputDevice od) {
         this._sharedContext = ctx;
@@ -166,8 +171,57 @@ public class PdfBoxFastLinkManager {
         return targetArea;
     }
 
+    /**
+     * The details element whose content goes into a note on this box, or null.
+     */
+    private Element getDetailsForNote(Box box) {
+        Element elem = box.getElement();
+        if (_sharedContext.getClosedDetails() != ClosedDetails.AS_ANNOTATION ||
+            !(box instanceof BlockBox) || elem == null || !(elem.getParentNode() instanceof Element)) {
+            return null;
+        }
+        Element parent = (Element) elem.getParentNode();
+        return BoxBuilder.findSummaryOfClosedDetails(_sharedContext, parent) == elem ? parent : null;
+    }
+
+    /**
+     * Adds an invisible highlight over the summary, which holds the text of the closed
+     * details element. Other than that of a text annotation, its area can be the whole summary,
+     * and there is no icon that covers part of the page.
+     */
+    private void addDetailsNote(LinkDetails linkDetails, Element details) {
+        Element summary = linkDetails.box.getElement();
+        String text = DetailsText.of(details, summary, _sharedContext);
+        if (text.isEmpty()) {
+            return;
+        }
+
+        if (_emptyAppearance == null) {
+            _emptyAppearance = createEmptyAppearance();
+        }
+
+        PDAnnotationHighlight note = new PDAnnotationHighlight();
+        note.setContents(text);
+        note.setAppearance(_emptyAppearance);
+        // Poppler draws a highlight itself, black if it has no color. White leaves the page as is.
+        note.setColor(new PDColor(new float[] { 1, 1, 1 }, PDDeviceRGB.INSTANCE));
+        String title = nonBlank(summary.getTextContent());
+        if (title != null) {
+            note.setTitlePopup(title.replaceAll("\\s+", " "));
+        }
+
+        AnnotationContainer container = new AnnotationContainer.PDAnnotationHighlightContainer(note);
+        if (placeAnnotation(linkDetails.transform, null, linkDetails.targetArea, container)) {
+            addLinkToPage(linkDetails.page, container, linkDetails.box, null);
+        }
+    }
+
     private void processLink(LinkDetails linkDetails) {
         Element elem = linkDetails.box.getElement();
+        Element details = getDetailsForNote(linkDetails.box);
+        if (details != null) {
+            addDetailsNote(linkDetails, details);
+        }
         if (elem != null) {
             NamespaceHandler handler = _sharedContext.getNamespaceHandler();
             String uri = handler.getLinkUri(elem);
@@ -377,7 +431,7 @@ public class PdfBoxFastLinkManager {
             PDAnnotationFileAttachment annotationFileAttachment = new PDAnnotationFileAttachment();
 
             annotationFileAttachment.setFile(fs);
-            annotationFileAttachment.setAppearance(this._embeddedFileAppearance);
+            annotationFileAttachment.setAppearance(this._emptyAppearance);
             setFileAttachmentContents(annotationFileAttachment, elem);
 
             return new AnnotationContainer.PDAnnotationFileAttachmentContainer(annotationFileAttachment);
@@ -424,14 +478,14 @@ public class PdfBoxFastLinkManager {
 
                 this._embeddedFiles.put(uri, fs);
 
-                if (this._embeddedFileAppearance == null) {
-                    this._embeddedFileAppearance = createFileEmbedLinkAppearance();
+                if (this._emptyAppearance == null) {
+                    this._emptyAppearance = createEmptyAppearance();
                 }
 
                 PDAnnotationFileAttachment annotationFileAttachment = new PDAnnotationFileAttachment();
 
                 annotationFileAttachment.setFile(fs);
-                annotationFileAttachment.setAppearance(this._embeddedFileAppearance);
+                annotationFileAttachment.setAppearance(this._emptyAppearance);
                 setFileAttachmentContents(annotationFileAttachment, elem);
 
                 // PDF/A3 requires we explicitly list this link as associated with file.
@@ -474,12 +528,15 @@ public class PdfBoxFastLinkManager {
 
     /**
      * Create an empty appearance stream to
-     * hide the pin icon used by various pdf reader for signaling an embedded file
+     * hide the pin icon used by various pdf reader for signaling an embedded file,
+     * and the color of a highlight
      */
-    private PDAppearanceDictionary createFileEmbedLinkAppearance() {
+    private PDAppearanceDictionary createEmptyAppearance() {
         PDAppearanceDictionary appearanceDictionary = new PDAppearanceDictionary();
         PDAppearanceStream appearanceStream = new PDAppearanceStream(_od.getWriter());
         appearanceStream.setResources(new PDResources());
+        // Without it, some viewers draw the annotation their own way.
+        appearanceStream.setBBox(new PDRectangle(1, 1));
         appearanceDictionary.setNormalAppearance(appearanceStream);
         return appearanceDictionary;
     }
@@ -730,7 +787,8 @@ public class PdfBoxFastLinkManager {
 
         if ((box instanceof BlockBox &&
                 ((BlockBox) box).getReplacedElement() != null) ||
-                (box.getElement() != null && box.getElement().getNodeName().equals("a"))) {
+                (box.getElement() != null && box.getElement().getNodeName().equals("a")) ||
+                getDetailsForNote(box) != null) {
 
             LinkDetails link = new LinkDetails();
             link.c = (RenderingContext) c.clone();

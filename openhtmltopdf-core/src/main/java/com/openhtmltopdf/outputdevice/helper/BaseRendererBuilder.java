@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 
@@ -72,7 +73,7 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 		public Consumer<Diagnostic> _diagnosticConsumer;
 		public Hyphenator _hyphenator;
 		public RenderLimits _renderLimits = RenderLimits.DEFAULT;
-		public boolean _openAllDetails = false;
+		public ClosedDetails _closedDetails = ClosedDetails.HIDE;
     }
 
 	protected final TBaseRendererBuilderState state;
@@ -145,15 +146,14 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 	}
 
 	/**
-	 * Whether to render every <code>details</code> element as if it had the <code>open</code>
-	 * attribute. A reader cannot open one in the output, so by default the content of a closed
-	 * one is missing there: only its <code>summary</code> is shown. Turned off by default.
+	 * What to do with the content of <code>details</code> elements without the <code>open</code>
+	 * attribute, which a reader cannot open in the output. By default it is left out.
 	 *
-	 * @param open
+	 * @param closedDetails
 	 * @return this for method chaining
 	 */
-	public final TFinalClass openAllDetails(boolean open) {
-		state._openAllDetails = open;
+	public final TFinalClass renderClosedDetails(ClosedDetails closedDetails) {
+		state._closedDetails = Objects.requireNonNull(closedDetails);
 		return (TFinalClass) this;
 	}
 
@@ -671,6 +671,22 @@ public abstract class BaseRendererBuilder<TFinalClass extends BaseRendererBuilde
 
 	public enum TextDirection {
 		RTL, LTR
+	}
+
+	/**
+	 * How the content of a closed <code>details</code> element is rendered. In each case, the
+	 * content of one without a <code>summary</code> is shown.
+	 */
+	public enum ClosedDetails {
+		/** Only the summary is shown, as in a browser. */
+		HIDE,
+		/** The element is rendered as if it had the <code>open</code> attribute. */
+		SHOW,
+		/**
+		 * As {@link #HIDE}, and in a PDF the summary has a note with the text of the content.
+		 * How a viewer shows the note is up to it. Output other than PDF has no note.
+		 */
+		AS_ANNOTATION
 	}
 
 	public enum PageSizeUnits {

@@ -13,6 +13,7 @@ import java.util.Iterator;
 
 import com.openhtmltopdf.bidi.support.ICUBidiReorderer;
 import com.openhtmltopdf.bidi.support.ICUBidiSplitter;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder;
 import com.openhtmltopdf.extend.FSStream;
 import com.openhtmltopdf.objects.zxing.ZXingObjectDrawer;
 import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FSFontUseCase;
@@ -2487,14 +2488,14 @@ public class VisualRegressionTest {
     }
 
     /**
-     * Tests that openAllDetails shows the content of closed details elements, with the marker
+     * Tests that ClosedDetails.SHOW shows the content of closed details elements, with the marker
      * and the styles of open ones.
      */
     @Test
-    public void testDetailsOpenAll() throws IOException {
-        assertTrue(vt.runTest("details-open-all", builder -> {
+    public void testDetailsShowClosed() throws IOException {
+        assertTrue(vt.runTest("details-show-closed", builder -> {
             TestSupport.WITH_FONT.configure(builder);
-            builder.openAllDetails(true);
+            builder.renderClosedDetails(BaseRendererBuilder.ClosedDetails.SHOW);
         }));
     }
 
