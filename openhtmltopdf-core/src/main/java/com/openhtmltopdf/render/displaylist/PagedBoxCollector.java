@@ -382,7 +382,7 @@ public class PagedBoxCollector {
             		
             		if (block.isNeedsClipOnPaint(c)) {
             			// A box with overflow set to hidden.
-            			ourClip = block.getChildrenClipEdge(c);
+            			ourClip = block.getChildrenClipShape(c);
             			clipPages = new ArrayList<>();
              		}
             	}

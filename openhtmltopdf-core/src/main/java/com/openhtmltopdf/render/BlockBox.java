@@ -919,12 +919,16 @@ public class BlockBox extends Box {
                 (int) border.left() + (int) padding.left() +
                         cssWidth +
                         (int) padding.right() + (int) border.right();
-        if (withoutMargins < getContainingBlockWidth()) {
-            int available = getContainingBlockWidth() - withoutMargins;
+        boolean autoLeft = getStyle().isAutoLeftMargin();
+        boolean autoRight = getStyle().isAutoRightMargin();
 
-            boolean autoLeft = getStyle().isAutoLeftMargin();
-            boolean autoRight = getStyle().isAutoRightMargin();
+        // The side that is not auto keeps its margin.
+        RectPropertySet styleMargin = getStyleMargin(c);
+        int available = getContainingBlockWidth() - withoutMargins -
+                (autoLeft ? 0 : (int) styleMargin.left()) -
+                (autoRight ? 0 : (int) styleMargin.right());
 
+        if (available > 0) {
             if (autoLeft && autoRight) {
                 setMarginLeft(c, available / 2);
                 setMarginRight(c, available / 2);

@@ -35,6 +35,9 @@ public class LogicalInlinePropertiesTest {
         "#logical-later { padding-left: 5px; padding-inline-start: 20px; }\n" +
         "#physical-later { padding-inline-start: 20px; padding-left: 5px; }\n" +
         "#margins { margin-inline-start: 7px; margin-inline-end: 3px; }\n" +
+        "#var-logical-later { border-left: 5px solid; border-inline-start: 20px solid var(--c, red); }\n" +
+        "#var-physical-later { border-inline-start: 20px solid var(--c, red); border-left: 5px solid var(--c, red); }\n" +
+        "#var-margins { margin-inline: var(--m, 7px) 3px; }\n" +
         "</style></head>\n" +
         "<body>\n" +
         "  <ul id=\"ltr-list\"><li>A</li></ul>\n" +
@@ -43,6 +46,9 @@ public class LogicalInlinePropertiesTest {
         "  <div id=\"logical-later\">D</div>\n" +
         "  <div id=\"physical-later\">E</div>\n" +
         "  <div dir=\"rtl\"><div id=\"margins\">F</div></div>\n" +
+        "  <div id=\"var-logical-later\">I</div>\n" +
+        "  <div id=\"var-physical-later\">J</div>\n" +
+        "  <div dir=\"rtl\"><div id=\"var-margins\">K</div></div>\n" +
         "  <dl dir=\"rtl\"><dt>G</dt><dd id=\"rtl-dd\">H</dd></dl>\n" +
         "</body></html>";
 
@@ -116,5 +122,22 @@ public class LogicalInlinePropertiesTest {
     public void testMarginsFollowDirection() throws IOException {
         assertEquals(7 * PX, margin("margins").right(), 0.5f);
         assertEquals(3 * PX, margin("margins").left(), 0.5f);
+    }
+
+    /**
+     * A shorthand with var() sets the logical longhands too, and has its place in the cascade.
+     */
+    @Test
+    public void testShorthandWithVar() throws IOException {
+        assertEquals(20 * PX, border("var-logical-later"), 0.5f);
+        assertEquals(5 * PX, border("var-physical-later"), 0.5f);
+        assertEquals(7 * PX, margin("var-margins").right(), 0.5f);
+        assertEquals(3 * PX, margin("var-margins").left(), 0.5f);
+    }
+
+    private float border(String id) throws IOException {
+        Box box = findById(layout(), id);
+        assertNotNull("no box for #" + id, box);
+        return box.getStyle().getBorder(ctx).left();
     }
 }

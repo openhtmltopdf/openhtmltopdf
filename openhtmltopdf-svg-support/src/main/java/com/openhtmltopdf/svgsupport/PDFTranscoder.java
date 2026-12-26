@@ -281,6 +281,7 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 		try {
 			super.transcode(svg, uri, out);
 			SvgLimits.limitDashes(this.root);
+			SvgOpacity.moveIntoColors(this.root);
 		} finally {
 			BatikResourceLoader.exit(previous);
 		}

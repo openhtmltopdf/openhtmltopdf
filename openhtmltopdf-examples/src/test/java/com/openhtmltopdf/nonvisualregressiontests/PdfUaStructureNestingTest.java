@@ -99,6 +99,16 @@ public class PdfUaStructureNestingTest {
         assertEquals("L[LI[LBody[mc Sect[P[mc]]]]]", bodyTree(withText, "<ul><li>First</li></ul>"));
     }
 
+    /**
+     * A table gets no THead or TFoot that is empty.
+     */
+    @Test
+    public void testTableWithoutHeadOrFoot() throws IOException {
+        assertEquals("Table[TBody[TR[TD[mc]]]]", bodyTree("<table><tr><td>One</td></tr></table>"));
+        assertEquals("Table[THead[TR[TH[mc]]] TBody[TR[TD[mc]]]]",
+                bodyTree("<table><thead><tr><th>Head</th></tr></thead><tbody><tr><td>One</td></tr></tbody></table>"));
+    }
+
     private static String bodyTree(String body) throws IOException {
         return bodyTree("", body);
     }

@@ -831,4 +831,21 @@ public class TextVisualRegressionTest {
     public void testOverflowWrapLongWords() throws IOException {
         assertTrue(vtester.runTest("overflow-wrap-long-words", TestSupport.WITH_FONT));
     }
+
+    /**
+     * Tests that boxes as wide as their content count letter-spacing and word-spacing.
+     */
+    @Test
+    public void testLetterSpacingShrinkToFit() throws IOException {
+        assertTrue(vtester.runTest("letter-spacing-shrink-to-fit", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests break-before and break-after with the value column, and the margins, border and
+     * padding of a column container.
+     */
+    @Test
+    public void testColumnsForcedBreaks() throws IOException {
+        assertTrue(vtester.runTest("columns-forced-breaks", TestSupport.WITH_FONT));
+    }
 }

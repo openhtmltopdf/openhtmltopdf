@@ -134,7 +134,7 @@ public abstract class Box implements Styleable, DisplayListItem {
      * + {@link #getParentClipBox(RenderingContext, Layer)} - gets the layer relative clip for the parent box.
      * + {@link #getAbsoluteClipBox(CssContext)} - gets the absolute clip box in document coordinates
      */
-    public Rectangle getClipBox(RenderingContext c, Layer layer) {
+    public Shape getClipBox(RenderingContext c, Layer layer) {
         return calcClipBox(c, layer);
     }
     
@@ -153,7 +153,7 @@ public abstract class Box implements Styleable, DisplayListItem {
      * Gets the layer relative clip for the parent box.
      * See {@link #getClipBox(RenderingContext, Layer)}
      */
-    public Rectangle getParentClipBox(RenderingContext c, Layer layer) {
+    public Shape getParentClipBox(RenderingContext c, Layer layer) {
         Box clipParent = getClipParent();
         
         if (clipParent == null || clipParent.getContainingLayer() != layer) {
@@ -163,12 +163,21 @@ public abstract class Box implements Styleable, DisplayListItem {
         return clipParent.getClipBox(c, layer);
     }
     
-    private Rectangle calcClipBox(RenderingContext c, Layer layer) {
+    private Shape calcClipBox(RenderingContext c, Layer layer) {
         if (getContainingLayer() != layer) {
             return null;
         } else if (getStyle() != null && getStyle().isIdent(CSSName.OVERFLOW, IdentValue.HIDDEN)) {
-            Rectangle parentClip = getParentClipBox(c, layer);
-            return parentClip != null ? getChildrenClipEdge(c).intersection(parentClip) : getChildrenClipEdge(c);
+            Shape parentClip = getParentClipBox(c, layer);
+            Shape clip = getChildrenClipShape(c);
+            if (parentClip == null) {
+                return clip;
+            } else if (clip instanceof Rectangle && parentClip instanceof Rectangle) {
+                return ((Rectangle) clip).intersection((Rectangle) parentClip);
+            } else {
+                Area intersection = new Area(clip);
+                intersection.intersect(new Area(parentClip));
+                return intersection;
+            }
         } else {
             return getParentClipBox(c, layer);
         }
@@ -467,6 +476,17 @@ public abstract class Box implements Styleable, DisplayListItem {
 
     public Rectangle getChildrenClipEdge(CssContext c) {
         return getPaintingPaddingEdge(c);
+    }
+
+    /**
+     * Like {@link #getChildrenClipEdge(CssContext)}, but with the rounded corners that
+     * border-radius gives to the padding edge.
+     */
+    public Shape getChildrenClipShape(CssContext c) {
+        BorderPropertySet border = getStyle().getBorder(c);
+        return border != null && border.hasBorderRadius() ?
+                BorderPainter.generateBorderBounds(getPaintingBorderEdge(c), border, true) :
+                getChildrenClipEdge(c);
     }
 
     public Rectangle getBorderEdge(int left, int top, CssContext cssCtx) {

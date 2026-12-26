@@ -14,6 +14,7 @@ import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructur
 import org.apache.pdfbox.pdmodel.documentinterchange.markedcontent.PDMarkedContent;
 import org.apache.pdfbox.text.PDFMarkedContentExtractor;
 import org.apache.pdfbox.text.TextPosition;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -28,6 +29,11 @@ import com.openhtmltopdf.visualtest.TestSupport;
  */
 @RunWith(PrintingRunner.class)
 public class PdfUaReadingOrderTest {
+
+    @BeforeClass
+    public static void makeFontFiles() throws IOException {
+        TestSupport.makeFontFiles();
+    }
 
     @Test
     public void testTextBetweenBlocks() throws IOException {

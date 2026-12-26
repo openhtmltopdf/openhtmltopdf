@@ -415,7 +415,7 @@ public class PdfUaTester {
                 new File("target/test/pdf/pdfua-transformed-thead-cell--PDFUA_1.pdf"))) {
             List<String> tableKids = new java.util.ArrayList<>();
             collectTableKidTypes(doc.getDocumentCatalog().getStructureTreeRoot().getKids(), tableKids);
-            assertEquals(java.util.Arrays.asList("THead", "TBody", "TFoot"), tableKids);
+            assertEquals(java.util.Arrays.asList("THead", "TBody"), tableKids);
         }
     }
 

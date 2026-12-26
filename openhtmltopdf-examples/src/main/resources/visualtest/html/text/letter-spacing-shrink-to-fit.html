@@ -1,0 +1,24 @@
+<html>
+<head>
+<style>
+@page { size: 360px 220px; margin: 10px; }
+body { margin: 0; font: 13px/17px TestFont; }
+.s { letter-spacing: 6px; }
+.a { background: #ffcc80; }
+.b { background: #90caf9; }
+td { border: 1px solid; padding: 0; }
+</style>
+</head>
+<body>
+<!-- A flex item, floats, an inline-block and table cells are as wide as their spaced text. -->
+<div style="display: flex; justify-content: space-between"><div class="b">left</div><div class="a s">INVOICE</div></div>
+<div style="height: 30px; margin-top: 6px"><div class="a s" style="float: left">FLOAT</div><div class="b s" style="float: right">two words</div></div>
+<div><span class="a s" style="display: inline-block">INLINE</span>|</div>
+<table class="s" style="border-collapse: collapse; margin: 6px 0"><tr><td>CELL</td><td>two words</td></tr></table>
+<table class="s" style="border-collapse: collapse; margin: 6px 0; width: 1px"><tr><td>CELL</td><td>two words</td></tr></table>
+<!-- Small and negative values, and word-spacing. -->
+<div style="float: left; letter-spacing: 0.3px" class="a">many small words in one line here</div>
+<div style="float: left; clear: left; letter-spacing: -1px" class="b">negative letter spacing</div>
+<div style="float: left; clear: left; word-spacing: 8px" class="a">word spacing here</div>
+</body>
+</html>

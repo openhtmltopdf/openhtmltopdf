@@ -732,16 +732,23 @@ public class CalculatedStyle {
             declarations = ordered;
         }
 
+        // The cascade only knows a declaration with var() by its own name, such as
+        // border-inline-start. This has the place in the cascade of the longhands it sets.
+        Map<CSSName, Integer> varSequence = new HashMap<>();
+
         for (PropertyDeclaration pd : declarations) {
             if (pd instanceof PendingVarPropertyDeclaration) {
-                resolvePendingVar((PendingVarPropertyDeclaration) pd);
+                int sequence = matched.getMatchSequence(pd.getCSSName());
+                for (CSSName longhand : resolvePendingVar((PendingVarPropertyDeclaration) pd)) {
+                    varSequence.put(longhand, sequence);
+                }
             } else {
                 FSDerivedValue val = deriveValue(pd.getCSSName(), pd.getValue());
                 _derivedValuesById[pd.getCSSName().FS_ID] = val;
             }
         }
 
-        applyLogicalProperties(matched);
+        applyLogicalProperties(matched, varSequence);
     }
 
     /**
@@ -778,12 +785,12 @@ public class CalculatedStyle {
      * physical one it maps to share a value, so whichever comes later in the cascade
      * wins.
      */
-    private void applyLogicalProperties(CascadedStyle matched) {
+    private void applyLogicalProperties(CascadedStyle matched, Map<CSSName, Integer> varSequence) {
         CSSName[][] table = getLogicalInlineProperties();
 
         boolean any = false;
         for (CSSName[] row : table) {
-            if (matched.hasProperty(row[0])) {
+            if (matched.hasProperty(row[0]) || varSequence.containsKey(row[0])) {
                 any = true;
                 break;
             }
@@ -795,15 +802,20 @@ public class CalculatedStyle {
         boolean rtl = valueByName(CSSName.DIRECTION) == IdentValue.RTL;
 
         for (CSSName[] row : table) {
-            applyLogicalProperty(matched, row[0], rtl ? row[2] : row[1]);
+            applyLogicalProperty(matched, varSequence, row[0], rtl ? row[2] : row[1]);
         }
     }
 
-    private void applyLogicalProperty(CascadedStyle matched, CSSName logical, CSSName physical) {
-        if (matched.hasProperty(logical) &&
-            matched.getMatchSequence(logical) > matched.getMatchSequence(physical)) {
+    private void applyLogicalProperty(
+            CascadedStyle matched, Map<CSSName, Integer> varSequence, CSSName logical, CSSName physical) {
+        if ((matched.hasProperty(logical) || varSequence.containsKey(logical)) &&
+            matchSequence(matched, varSequence, logical) > matchSequence(matched, varSequence, physical)) {
             _derivedValuesById[physical.FS_ID] = valueByName(logical);
         }
+    }
+
+    private static int matchSequence(CascadedStyle matched, Map<CSSName, Integer> varSequence, CSSName name) {
+        return Math.max(matched.getMatchSequence(name), varSequence.getOrDefault(name, Integer.MIN_VALUE));
     }
 
     /**
@@ -880,7 +892,8 @@ public class CalculatedStyle {
      * normally. On failure the property is left unset (inherits/initial), per CSS
      * "invalid at computed-value time".
      */
-    private void resolvePendingVar(PendingVarPropertyDeclaration pd) {
+    private List<CSSName> resolvePendingVar(PendingVarPropertyDeclaration pd) {
+        List<CSSName> names = new ArrayList<>();
         String substituted = substitutePendingVar(pd);
         if (substituted == null) {
             // Known limitation: when a var()-bearing shorthand wins the cascade but
@@ -888,7 +901,7 @@ public class CalculatedStyle {
             // of unsetting them. So a lower-priority explicit longhand applied earlier
             // (e.g. "padding-left: 5px; padding: var(--undefined)") survives, whereas
             // per spec the whole shorthand should compute to unset. Rare in practice.
-            return;
+            return names;
         }
 
         String declarationText = pd.getPropertyName() + ": " + substituted;
@@ -901,6 +914,7 @@ public class CalculatedStyle {
                 }
                 FSDerivedValue val = deriveValue(newPd.getCSSName(), newPd.getValue());
                 _derivedValuesById[newPd.getCSSName().FS_ID] = val;
+                names.add(newPd.getCSSName());
             }
         } catch (RuntimeException e) {
             XRLog.log(Level.INFO, LogMessageId.LogMessageId2Param.CSS_PARSE_GENERIC_MESSAGE,
@@ -908,6 +922,7 @@ public class CalculatedStyle {
                     "Could not parse resolved declaration '" + declarationText +
                             "'; treating it as unset.");
         }
+        return names;
     }
 
     /**

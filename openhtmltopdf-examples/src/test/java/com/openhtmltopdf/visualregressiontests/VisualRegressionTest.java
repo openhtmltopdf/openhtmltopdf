@@ -2532,4 +2532,28 @@ public class VisualRegressionTest {
     // + Elements that appear just on generated overflow pages.
     // + content property (page counters, etc)
     // + vertical page overflow, page-break-inside, etc.
+
+    /**
+     * Tests that a block with one auto margin keeps the margin on its other side.
+     */
+    @Test
+    public void testAutoMarginOneSide() throws IOException {
+        assertTrue(vt.runTest("auto-margin-one-side", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests that overflow: hidden clips at the rounded corners of border-radius.
+     */
+    @Test
+    public void testOverflowHiddenBorderRadius() throws IOException {
+        assertTrue(vt.runTest("overflow-hidden-border-radius", TestSupport.WITH_FONT));
+    }
+
+    /**
+     * Tests opacity on SVG elements, also together with a clip path or a mask.
+     */
+    @Test
+    public void testSvgOpacity() throws IOException {
+        assertTrue(vt.runTest("svg-opacity", TestSupport.WITH_SVG));
+    }
 }
