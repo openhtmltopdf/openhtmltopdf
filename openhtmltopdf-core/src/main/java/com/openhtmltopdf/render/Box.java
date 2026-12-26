@@ -606,7 +606,7 @@ public abstract class Box implements Styleable, DisplayListItem {
         c.getOutputDevice().paintBoxShadow(c, this);
     }
 
-    private boolean isPaintsRootElementBackground() {
+    boolean isPaintsRootElementBackground() {
         return (isRoot() && getStyle().isHasBackground()) ||
                 (isBody() && ! getParent().getStyle().isHasBackground());
     }

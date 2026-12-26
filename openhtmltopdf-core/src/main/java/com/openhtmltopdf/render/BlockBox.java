@@ -20,6 +20,7 @@
  */
 package com.openhtmltopdf.render;
 
+import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
@@ -2629,6 +2630,47 @@ public class BlockBox extends Box {
                     });
         }
         super.calcChildPaintingInfo(c, result, useCache);
+    }
+
+    /**
+     * The lowest point that this box and what it contains reach in the document, without the
+     * margins at its end. A margin that meets a page break is cut off, so it needs no page.
+     */
+    public int getBottomWithoutEndMargins(CssContext c) {
+        if (isEndedByItsChildren(c)) {
+            int[] bottom = new int[1];
+            for (Box child : getChildren()) {
+                bottom[0] = Math.max(bottom[0], ((BlockBox) child).getBottomWithoutEndMargins(c));
+            }
+            if (getPersistentBFC() != null) {
+                getPersistentBFC().getFloatManager().performFloatOperation(floater ->
+                    bottom[0] = Math.max(bottom[0], floater.calcPaintingInfo(c, true).getOuterMarginCorner().height));
+            }
+            return bottom[0];
+        }
+
+        PaintingInfo inside = new PaintingInfo();
+        inside.setOuterMarginCorner(new Dimension());
+        inside.setAggregateBounds(new Rectangle());
+        if (getStyle().isOverflowVisible() || !getStyle().isOverflowApplies()) {
+            calcChildPaintingInfo(c, inside, true);
+        }
+        int ownBottom = getAbsY() + getHeight() - Math.max(0, (int) getMargin(c).bottom());
+        return Math.max(ownBottom, inside.getOuterMarginCorner().height);
+    }
+
+    /**
+     * If the end of this box is that of its last child, with nothing of its own to show below.
+     */
+    private boolean isEndedByItsChildren(CssContext c) {
+        CalculatedStyle style = getStyle();
+        return (getClass() == BlockBox.class || getClass() == AnonymousBlockBox.class) &&
+                getChildrenContentType() == ContentType.BLOCK && getChildCount() > 0 &&
+                !isReplaced() && isAutoHeight() && style.getAspectRatio() == 0 &&
+                (style.isIdent(CSSName.MIN_HEIGHT, IdentValue.AUTO) || style.asFloat(CSSName.MIN_HEIGHT) == 0) &&
+                (style.isOverflowVisible() || !style.isOverflowApplies()) &&
+                (isPaintsRootElementBackground() || !style.isHasBackground()) &&
+                getPadding(c).bottom() == 0 && getBorder(c).bottom() == 0;
     }
 
     public CascadedStyle getFirstLetterStyle() {
