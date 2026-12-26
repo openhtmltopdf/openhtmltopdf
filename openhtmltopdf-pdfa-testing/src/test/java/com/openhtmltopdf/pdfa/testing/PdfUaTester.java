@@ -231,6 +231,14 @@ public class PdfUaTester {
     }
 
     /**
+     * Blurred box shadows are decoration, and their masks carry no content.
+     */
+    @Test
+    public void testBoxShadowBlurPdfUa1() throws Exception {
+        assertTrue(run("box-shadow-blur"));
+    }
+
+    /**
      * veraPDF does not check that a marked-content reference leads to the content it
      * stands for: this checks that each one names an MCID that draws something in
      * its stream (the page's, or the form's given by /Stm), and that the parent tree

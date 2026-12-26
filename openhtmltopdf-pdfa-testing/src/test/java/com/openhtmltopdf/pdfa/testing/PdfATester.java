@@ -171,6 +171,17 @@ public class PdfATester {
     }
 
     /**
+     * Blurred box shadows are painted through a soft mask, which PDF/A-1 forbids and
+     * later versions allow.
+     */
+    @Test
+    public void testBoxShadowBlur() throws Exception {
+        assertTrue(run("box-shadow-blur", PDFAFlavour.PDFA_1_B, PdfAConformance.PDFA_1_B));
+        assertTrue(run("box-shadow-blur", PDFAFlavour.PDFA_2_A, PdfAConformance.PDFA_2_A));
+        assertTrue(run("box-shadow-blur", PDFAFlavour.PDFA_3_B, PdfAConformance.PDFA_3_B));
+    }
+
+    /**
      * File embedding is allowed as of PDF/A3.
      */
     @Test

@@ -355,7 +355,6 @@ public abstract class AbstractOutputDevice implements OutputDevice {
         paintBackground0(c, box.getStyle(), backgroundBounds, backgroundBounds, border);
     }
 
-    // TODO: box-shadow support - this is currently not supported to keep the scope small.
     @Override
     public void paintBoxShadow(RenderingContext c, Box box) {
         if (! box.getStyle().isVisible(c, box)) {
@@ -381,11 +380,6 @@ public abstract class AbstractOutputDevice implements OutputDevice {
                 continue;
             }
 
-            if (shadow.getBlurRadius() > 0) {
-                // Blur is not supported; painting a hard-edged shadow instead would look wrong.
-                continue;
-            }
-
             int spread = Math.round(shadow.getSpreadRadius());
             Rectangle shadowBounds = new Rectangle(
                     borderEdge.x + Math.round(shadow.getOffsetX()) - spread,
@@ -393,17 +387,34 @@ public abstract class AbstractOutputDevice implements OutputDevice {
                     borderEdge.width + 2 * spread,
                     borderEdge.height + 2 * spread);
 
-            Shape shadowShape = BorderPainter.generateBorderBounds(shadowBounds, border, false);
+            if (shadowBounds.isEmpty()) {
+                continue;
+            }
+
+            BorderPropertySet shadowBorder = border.withSpreadRadii(borderEdge, spread);
+
+            // Everything the shadow covers.
+            Rectangle shadowExtent = new Rectangle(shadowBounds);
+            boolean blurred = shadow.getBlurRadius() > 0;
+            if (blurred) {
+                int reach = (int) Math.ceil(BlurredShadow.reach(shadow.getBlurRadius())) + 1;
+                shadowExtent.grow(reach, reach);
+            }
 
             // An outer shadow is only visible outside the border box. With the even-odd rule,
             // a rectangle enclosing both shapes plus the border box clips to everything outside it.
             Path2D outsideBorderBox = new Path2D.Float(Path2D.WIND_EVEN_ODD);
-            outsideBorderBox.append(shadowBounds.union(borderEdge), false);
+            outsideBorderBox.append(shadowExtent.union(borderEdge), false);
             outsideBorderBox.append(borderBox, false);
 
             pushClip(outsideBorderBox);
-            setColor(shadow.getColor());
-            fill(shadowShape);
+            if (blurred) {
+                drawBlurredShadow(new BlurredShadow(shadowBounds, shadowBorder, shadow.getBlurRadius()),
+                        shadowBounds.x, shadowBounds.y, shadow.getColor());
+            } else {
+                setColor(shadow.getColor());
+                fill(BorderPainter.generateBorderBounds(shadowBounds, shadowBorder, false));
+            }
             popClip();
         }
     }

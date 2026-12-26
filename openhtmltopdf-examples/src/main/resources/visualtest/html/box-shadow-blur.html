@@ -1,0 +1,107 @@
+<html>
+<head>
+<style>
+@page {
+  size: 460px 610px;
+  margin: 0;
+}
+body {
+  margin: 10px;
+}
+div {
+  float: left;
+  width: 90px;
+  height: 50px;
+  margin: 25px;
+  background-color: #6fa8dc;
+}
+.card {
+  background-color: white;
+  box-shadow: 0 6px 16px gray;
+}
+.radius {
+  border-radius: 10px;
+  box-shadow: 0 0 20px black;
+}
+.pill {
+  border-radius: 25px;
+  box-shadow: 6px 6px 6px green;
+}
+.circle {
+  width: 60px;
+  height: 60px;
+  margin: 20px 40px;
+  border-radius: 30px;
+  box-shadow: 4px 4px 3px navy;
+}
+.mixed-radius {
+  border-radius: 40px 5px 20px 0;
+  box-shadow: 8px 8px 8px black;
+}
+.spread {
+  border-radius: 10px;
+  box-shadow: 0 0 10px 10px red;
+}
+.negative-spread {
+  box-shadow: 0 20px 10px -10px black;
+}
+.spread-no-blur {
+  /* The corners of the shadow grow with the spread. */
+  border-radius: 10px;
+  box-shadow: 0 0 0 12px orange;
+}
+.small-box {
+  /* The box is smaller than the blur. */
+  width: 10px;
+  height: 10px;
+  margin: 45px 65px;
+  box-shadow: 0 0 30px 5px red;
+}
+.multiple {
+  background-color: white;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 10px 20px rgba(0, 0, 255, 0.4);
+}
+.no-background {
+  /* The shadow must not show through inside the border box. */
+  width: 86px;
+  height: 46px;
+  background-color: transparent;
+  border: 2px solid black;
+  box-shadow: 8px 8px 10px red;
+}
+.opacity {
+  opacity: 0.5;
+  box-shadow: 0 0 20px black;
+}
+.rotated {
+  transform: rotate(20deg);
+  box-shadow: 10px 0 10px purple;
+}
+.on-color {
+  width: 340px;
+  background-color: #ffe08a;
+}
+.on-color div {
+  margin: 10px 25px;
+  height: 30px;
+  box-shadow: 0 0 12px black;
+}
+</style>
+</head>
+<body>
+<div class="card"></div>
+<div class="radius"></div>
+<div class="pill"></div>
+<div class="circle"></div>
+<div class="mixed-radius"></div>
+<div class="spread"></div>
+<div class="negative-spread"></div>
+<div class="spread-no-blur"></div>
+<div class="small-box"></div>
+<div class="multiple"></div>
+<div class="no-background"></div>
+<div class="opacity"></div>
+<div class="rotated"></div>
+<div class="on-color"><div></div><div></div></div>
+</body>
+</html>

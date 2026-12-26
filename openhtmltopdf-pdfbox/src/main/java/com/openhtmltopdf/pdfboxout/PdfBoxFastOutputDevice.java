@@ -260,6 +260,9 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
     private final Map<Float, PDExtendedGraphicsState> _groupAlphaStates = new HashMap<>();
     private final Map<Float, PDExtendedGraphicsState> _strokeAlphaStates = new HashMap<>();
 
+    // Soft masks of blurred box shadows, shared by boxes of the same shape.
+    private final Map<BlurredShadow, PDExtendedGraphicsState> _shadowMasks = new HashMap<>();
+
     /**
      * Form objects that may be stamped more than once, by identity of what produced them.
      * Used for content that is drawn repeatedly, such as a repeating SVG background image.
@@ -269,6 +272,7 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
     // Whether we already warned that transparency is not allowed in PDF/A-1.
     private boolean _transparencyNotAllowedWarned;
     private boolean _opacityNotAllowedWarned;
+    private boolean _blurNotAllowedWarned;
 
     public PdfBoxFastOutputDevice(float dotsPerPoint, boolean testMode, boolean pdfUaConform, boolean pdfAConform) {
         // Without knowing the PDF/A part, conservatively assume PDF/A-1 which
@@ -1274,6 +1278,44 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
         _cp.saveGraphics();
         _cp.applyPdfMatrix(matrix);
         _cp.paintGradient(shading);
+        _cp.restoreGraphics();
+    }
+
+    /**
+     * Fills the area of the shadow with its color, through a soft mask that holds the
+     * coverage as a shading. PDF has no blur, but this keeps the shadow free of bitmaps.
+     */
+    @Override
+    public void drawBlurredShadow(BlurredShadow shadow, int x, int y, FSColor color) {
+        if (!isTransparencyAllowed()) {
+            if (!_blurNotAllowedWarned) {
+                XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.RENDER_SHADOW_BLUR_NOT_ALLOWED_IN_PDFA1);
+                _blurNotAllowedWarned = true;
+            }
+            return;
+        }
+
+        PDExtendedGraphicsState mask = _shadowMasks.computeIfAbsent(shadow, s -> {
+            try {
+                return ShadowMaskHelper.createMask(_writer, s);
+            } catch (IOException e) {
+                throw new PdfContentStreamAdapter.PdfException("drawBlurredShadow", e);
+            }
+        });
+
+        AffineTransform toPage = new AffineTransform(getTransform());
+        Rectangle2D bounds = shadow.getBounds();
+        toPage.translate(x + bounds.getX(), y + bounds.getY());
+        toPage.scale(bounds.getWidth(), bounds.getHeight());
+
+        setColor(color);
+        ensureFillColor();
+
+        // The mask covers the unit square, under the transformation in effect where it is set.
+        _cp.saveGraphics();
+        _cp.applyPdfMatrix(normalizeMatrix(toPage));
+        _cp.setExtGState(mask);
+        _cp.fillRect(0, 0, 1, 1);
         _cp.restoreGraphics();
     }
 
