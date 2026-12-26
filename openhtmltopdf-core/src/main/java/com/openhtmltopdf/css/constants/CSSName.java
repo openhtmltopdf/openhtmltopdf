@@ -1337,6 +1337,18 @@ public final class CSSName implements Comparable<CSSName> {
             );
 
     /**
+     * Unique CSSName instance for CSS3 property.
+     */
+    public final static CSSName WORD_BREAK =
+            addProperty(
+                    "word-break",
+                    PRIMITIVE,
+                    "normal",
+                    INHERITS,
+                    new PrimitivePropertyBuilders.WordBreak()
+            );
+
+    /**
      * Unique CSSName instance for CSS2 property.
      */
     public final static CSSName WIDOWS =
@@ -2732,6 +2744,9 @@ public final class CSSName implements Comparable<CSSName> {
             CSSName name = iter.next();
             ALL_PROPERTIES[name.FS_ID] = name;
         }
+
+        // The standard name; word-wrap is the older one (CSS Text 3, 5.5).
+        ALL_PROPERTY_NAMES.put("overflow-wrap", WORD_WRAP);
     }
 
     static {

@@ -1,0 +1,22 @@
+<html>
+<head>
+<style>
+@page { size: 400px 560px; margin: 10px; }
+body { margin: 0; font: 12px TestFont; }
+details { margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<details><summary>Closed</summary>hidden text <p>hidden paragraph</p></details>
+<details open="open"><summary>Open</summary>visible text <p>visible paragraph</p></details>
+<details open=""><summary>Outer</summary><details><summary>Inner closed</summary>hidden</details>after inner</details>
+<details><p>hidden before</p><summary>Summary comes second</summary>hidden</details>
+<details dir="rtl" style="direction: rtl"><summary>Right to left</summary>hidden</details>
+<details><summary style="list-style: none">No marker</summary>hidden</details>
+<details><summary style="font-size: 20px">A larger summary that is long enough to wrap onto a second line</summary>hidden</details>
+<summary>Summary without details</summary>
+<ul style="list-style-type: disclosure-closed"><li>List item</li><li style="list-style-type: disclosure-open">List item</li></ul>
+<ul dir="rtl" style="list-style: inside; margin: 0"><li>Inside marker</li></ul>
+<p dir="rtl" style="text-indent: 30px">Indented</p>
+</body>
+</html>

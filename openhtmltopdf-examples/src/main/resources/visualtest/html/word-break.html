@@ -1,0 +1,26 @@
+<html>
+<head>
+<style>
+@page { size: 400px 560px; margin: 10px; }
+body { margin: 0; font: 12px TestFont; }
+.b { width: 120px; border: 1px solid #888; margin-bottom: 8px; }
+.a { word-break: break-all; }
+td { border: 1px solid #888; }
+</style>
+</head>
+<body>
+<div class="b a">abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz</div>
+<div class="b a">Some words before internationalization and after</div>
+<div class="b a">www.example.com/path/to/some-file.html?x=1234567890</div>
+<div class="b a">inline <b>boldboldbold</b>joined<i>italicitalic</i></div>
+<div class="b a" style="text-align: justify">Justified text with extraordinarily long words</div>
+<div class="b a" style="white-space: pre-wrap">pre-wrap   abcdefghijklmnopqrstu</div>
+<div class="b a" style="white-space: nowrap">nowrap stays on one line here</div>
+<div class="b a" style="overflow-wrap: break-word">abcdefghijkl..........................</div>
+<div class="b" style="overflow-wrap: break-word">Some abcdefghijklmnopqrstuvwxyzabcd</div>
+<div class="b" style="overflow-wrap: anywhere">Some abcdefghijklmnopqrstuvwxyzabcd</div>
+<div class="b" style="word-break: break-word">Some abcdefghijklmnopqrstuvwxyzabcd</div>
+<div class="b a" style="width: 30px">1234,5678.90 ab%cd$ef#gh_ij (abc)</div>
+<table style="width: 160px"><tr><td class="a">abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz</td><td>Second cell</td></tr></table>
+</body>
+</html>

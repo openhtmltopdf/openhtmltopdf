@@ -74,6 +74,7 @@ public class PrimitivePropertyBuilders {
     // | decimal-leading-zero | lower-roman | upper-roman
     // | lower-greek | lower-latin | upper-latin | armenian
     // | georgian | lower-alpha | upper-alpha | arabic-indic
+    // | disclosure-open | disclosure-closed
     // | none | inherit
     public static final BitSet LIST_STYLE_TYPES = setFor(new IdentValue[] {
             IdentValue.DISC, IdentValue.CIRCLE, IdentValue.SQUARE,
@@ -83,6 +84,7 @@ public class PrimitivePropertyBuilders {
             IdentValue.UPPER_LATIN, IdentValue.ARMENIAN,
             IdentValue.GEORGIAN, IdentValue.LOWER_ALPHA,
             IdentValue.UPPER_ALPHA, IdentValue.ARABIC_INDIC,
+            IdentValue.DISCLOSURE_OPEN, IdentValue.DISCLOSURE_CLOSED,
             IdentValue.NONE });
 
     // repeat | repeat-x | repeat-y | no-repeat | inherit
@@ -1724,10 +1726,23 @@ public class PrimitivePropertyBuilders {
     }
 
     public static class WordWrap extends SingleIdent {
-        // normal | break-word
+        // normal | break-word | anywhere
+        // The last two only differ in the min-content width; ours is always that of anywhere.
         private static final BitSet ALLOWED = setFor(
                 new IdentValue[] {
-                        IdentValue.NORMAL, IdentValue.BREAK_WORD});
+                        IdentValue.NORMAL, IdentValue.BREAK_WORD, IdentValue.ANYWHERE});
+
+        @Override
+        protected BitSet getAllowed() {
+            return ALLOWED;
+        }
+    }
+
+    public static class WordBreak extends SingleIdent {
+        // normal | break-all | break-word
+        private static final BitSet ALLOWED = setFor(
+                new IdentValue[] {
+                        IdentValue.NORMAL, IdentValue.BREAK_ALL, IdentValue.BREAK_WORD});
 
         @Override
         protected BitSet getAllowed() {

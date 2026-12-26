@@ -19,6 +19,7 @@
 package com.openhtmltopdf.render;
 
 import java.text.BreakIterator;
+import java.util.List;
 
 import org.w3c.dom.Element;
 import com.openhtmltopdf.bidi.BidiSplitter;
@@ -311,6 +312,8 @@ public class InlineBox implements Styleable {
             int minWordWidth;
             if (getStyle().getWordWrap() == IdentValue.BREAK_WORD) {
                 minWordWidth = getMaxCharWidth(c, currentWord);
+            } else if (getStyle().isWordBreakAll()) {
+                minWordWidth = getMaxBreakAllWidth(c, currentWord, spacing);
             } else {
                 minWordWidth = (int) (wordWidth + spacing.extra(currentWord));
             }
@@ -357,6 +360,8 @@ public class InlineBox implements Styleable {
         int minWordWidth;
         if (getStyle().getWordWrap() == IdentValue.BREAK_WORD) {
             minWordWidth = getMaxCharWidth(c, currentWord);
+        } else if (getStyle().isWordBreakAll()) {
+            minWordWidth = getMaxBreakAllWidth(c, currentWord, spacing);
         } else {
             minWordWidth = (int) (wordWidth + spacing.extra(currentWord));
         }
@@ -429,6 +434,7 @@ public class InlineBox implements Styleable {
             }
             int width = getStyle().getWordWrap() == IdentValue.BREAK_WORD ?
                     getMaxCharWidth(c, piece) :
+                    getStyle().isWordBreakAll() ? getMaxBreakAllWidth(c, piece, spacing) :
                     (int) (getTextWidth(c, piece) + spacing.extra(piece));
             if (last == 0) {
                 firstPiece = width;
@@ -444,6 +450,22 @@ public class InlineBox implements Styleable {
         if (isEndsHere()) {
             _minWidth = Math.max(_minWidth, lastPiece + getStyle().getMarginBorderPadding(c, cbWidth, CalculatedStyle.RIGHT));
         }
+    }
+
+    /**
+     * The width of the widest part of a word that <code>word-break: break-all</code> keeps together.
+     */
+    private int getMaxBreakAllWidth(LayoutContext c, String word, TextSpacing spacing) {
+        int result = 0;
+        int last = 0;
+        List<Integer> breaks = Breaker.getBreakAllPositions(word, c.getSharedContext());
+        for (int i = 0; i <= breaks.size(); i++) {
+            int end = i < breaks.size() ? breaks.get(i) : word.length();
+            String part = word.substring(last, end);
+            result = Math.max(result, (int) (getTextWidth(c, part) + spacing.extra(part)));
+            last = end;
+        }
+        return result;
     }
 
     private String getText(boolean trimLeadingSpace) {

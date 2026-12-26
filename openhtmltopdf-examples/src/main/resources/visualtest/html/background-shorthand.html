@@ -1,0 +1,23 @@
+<html>
+<head>
+<style>
+@page { size: 400px 560px; margin: 10px; }
+body { margin: 0; font: 12px TestFont; }
+div { height: 24px; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<div style="background: linear-gradient(90deg, #f00, #00f)"></div>
+<div style="background: radial-gradient(#ff0, #0a0)"></div>
+<div style="background: #ccc linear-gradient(90deg, #f00, #00f) no-repeat 0 0 / 50% 100%"></div>
+<div style="background: linear-gradient(90deg, #f00, #00f) no-repeat left / 60px 10px, linear-gradient(90deg, #0a0, #ff0) no-repeat right / 60px 10px, #eee"></div>
+<div style="background: url(../../demos/images/flyingsaucer.png) center / contain no-repeat #cfc"></div>
+<div style="background-size: 10px 10px; background: linear-gradient(90deg, #f00, #00f)"></div>
+<div style="background: rgb(200, 220, 255)"></div>
+<div style="--g: linear-gradient(90deg, #f00, #00f); background: var(--g)"></div>
+<div style="background: #fc9; background: conic-gradient(red, blue)"></div>
+<div style="background: linear-gradient(#ccc 1px, #fff 1px) 0 0 / 10px 10px"></div>
+<div style="background: radial-gradient(#f00, #ff0) 5px 2px / 20px 12px repeat-x"></div>
+<div style="background: linear-gradient(90deg, #f00, #00f) 0 0 / 50% auto; border: 4px solid rgb(0, 0, 0)"></div>
+</body>
+</html>

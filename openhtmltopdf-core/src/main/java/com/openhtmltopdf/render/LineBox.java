@@ -216,9 +216,12 @@ public class LineBox extends Box implements InlinePaintable {
             dir = direction == BidiSplitter.RTL ? BidiSplitter.RTL : BidiSplitter.LTR; 
         }
 
+        // text-indent and an inside list marker are at the start of the line, here its right side.
+        int rightContentStart = direction == BidiSplitter.RTL ? getContentStart() : 0;
+
         if (align == IdentValue.JUSTIFY && direction == BidiSplitter.RTL) {
             int floatDistance = getFloatDistances().getRightFloatDistance();
-            calcX = getParent().getContentWidth() - floatDistance - getContentWidth();
+            calcX = getParent().getContentWidth() - floatDistance - getContentWidth() - rightContentStart;
 
             if (align == IdentValue.JUSTIFY && dynamic) {
                 justify(c);
@@ -239,7 +242,7 @@ public class LineBox extends Box implements InlinePaintable {
             calcX = midpoint - (getContentWidth() + getContentStart()) / 2;
         } else if (align == IdentValue.RIGHT || dir == BidiSplitter.RTL) {
             int floatDistance = getFloatDistances().getRightFloatDistance();
-            calcX = getParent().getContentWidth() - floatDistance - getContentWidth();
+            calcX = getParent().getContentWidth() - floatDistance - getContentWidth() - rightContentStart;
         }
         
         if (calcX != getX()) {

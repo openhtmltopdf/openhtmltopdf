@@ -202,7 +202,7 @@ public class InlineBoxing {
                 } else {
                     lbContext.setMaster(inlineBox.getText());
                     lbContext.setFollowingGlueWidth(
-                            getFollowingGlueWidth(c, inlineBox.getText(), inlineContent, nodeIndex + 1,
+                            getFollowingGlueWidth(c, inlineBox.getText(), style.isWordBreakAll(), inlineContent, nodeIndex + 1,
                                     hyphenator, space.maxAvailableWidth,
                                     Math.max(space.maxAvailableWidth, space.remainingWidth)));
                 }
@@ -507,7 +507,7 @@ public class InlineBoxing {
      * following box made many adjacent inline elements without whitespace quadratic.
      */
     private static int getFollowingGlueWidth(
-            LayoutContext c, String text, List<Styleable> inlineContent, int from,
+            LayoutContext c, String text, boolean breakAll, List<Styleable> inlineContent, int from,
             Hyphenator hyphenator, int cbWidth, int maxLineWidth) {
 
         if (text.isEmpty() || Character.isWhitespace(text.charAt(text.length() - 1))) {
@@ -584,6 +584,29 @@ public class InlineBoxing {
                 glueEnd = pos - tail.length();
                 break;
             }
+        }
+
+        // word-break: break-all lets the line break earlier, between two characters it applies to.
+        int position = 0;
+        int before = tail.codePointBefore(tail.length());
+        boolean beforeBreakAll = breakAll;
+        for (int i = 0; i < boxes.size() && position < glueEnd; i++) {
+            boolean boxBreakAll = boxes.get(i).getStyle().isWordBreakAll();
+            String boxText = texts.get(i);
+            for (int j = 0; j < boxText.length() && position < glueEnd; ) {
+                int codePoint = boxText.codePointAt(j);
+                if (beforeBreakAll && boxBreakAll && Breaker.isBreakAllPosition(before, codePoint)) {
+                    glueEnd = position;
+                    break;
+                }
+                before = codePoint;
+                beforeBreakAll = boxBreakAll;
+                j += Character.charCount(codePoint);
+                position += Character.charCount(codePoint);
+            }
+        }
+        if (glueEnd == 0) {
+            return 0;
         }
 
         // Trailing whitespace hangs at the end of a line, so it does not need to fit.

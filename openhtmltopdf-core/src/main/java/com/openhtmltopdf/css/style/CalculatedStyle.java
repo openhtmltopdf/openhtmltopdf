@@ -1197,8 +1197,22 @@ public class CalculatedStyle {
         return _FSFontMetrics;
     }
 
+    /**
+     * Whether a word that does not fit on a line may break anywhere: <code>normal</code> or
+     * <code>break-word</code>, which <code>overflow-wrap: anywhere</code> and the older
+     * <code>word-break: break-word</code> also give.
+     */
     public IdentValue getWordWrap() {
-        return getIdent(CSSName.WORD_WRAP);
+        return isIdent(CSSName.WORD_WRAP, IdentValue.NORMAL) &&
+               !isIdent(CSSName.WORD_BREAK, IdentValue.BREAK_WORD) ?
+                IdentValue.NORMAL : IdentValue.BREAK_WORD;
+    }
+
+    /**
+     * Whether a line may break inside a word wherever it is full (CSS Text 3, 5.2).
+     */
+    public boolean isWordBreakAll() {
+        return isIdent(CSSName.WORD_BREAK, IdentValue.BREAK_ALL);
     }
 
     public boolean isClearLeft() {

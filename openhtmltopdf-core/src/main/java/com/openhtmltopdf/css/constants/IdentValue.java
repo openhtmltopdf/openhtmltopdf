@@ -92,6 +92,8 @@ public class IdentValue implements FSDerivedValue {
     public final static IdentValue DECIMAL = addValue("decimal");
     public final static IdentValue DECIMAL_LEADING_ZERO = addValue("decimal-leading-zero");
     public final static IdentValue DISC = addValue("disc");
+    public final static IdentValue DISCLOSURE_CLOSED = addValue("disclosure-closed");
+    public final static IdentValue DISCLOSURE_OPEN = addValue("disclosure-open");
     public final static IdentValue DOTTED = addValue("dotted");
     public final static IdentValue DOUBLE = addValue("double");
     public final static IdentValue WAVY = addValue("wavy");
@@ -173,6 +175,8 @@ public class IdentValue implements FSDerivedValue {
     public final static IdentValue NOWRAP = addValue("nowrap");
     public final static IdentValue BREAK_SPACES = addValue("break-spaces");
     public final static IdentValue BREAK_WORD = addValue("break-word");
+    public final static IdentValue BREAK_ALL = addValue("break-all");
+    public final static IdentValue ANYWHERE = addValue("anywhere");
     public final static IdentValue OBLIQUE = addValue("oblique");
     public final static IdentValue OPEN_QUOTE = addValue("open-quote");
     public final static IdentValue OUTSET = addValue("outset");
