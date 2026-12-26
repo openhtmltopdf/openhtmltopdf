@@ -5,6 +5,7 @@ import com.openhtmltopdf.util.XRLog;
 
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdfwriter.COSWriter;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.documentinterchange.markedcontent.PDPropertyList;
 import org.apache.pdfbox.pdmodel.font.PDFont;
@@ -16,7 +17,9 @@ import org.apache.pdfbox.pdmodel.graphics.state.RenderingMode;
 import org.apache.pdfbox.util.Matrix;
 
 import java.awt.geom.AffineTransform;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.logging.Level;
 
 public class PdfContentStreamAdapter {
@@ -293,6 +296,37 @@ public class PdfContentStreamAdapter {
         }
     }
 
+    /**
+     * As {@link #drawString(String)}, with the substitutions of the current font, or null
+     * to leave them to PDFBox.
+     */
+    void drawString(String s, PdfBoxLigatures ligatures) {
+        try {
+            byte[] encoded = ligatures != null ? ligatures.encode(s) : null;
+            if (encoded == null) {
+                cs.showText(s);
+                return;
+            }
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream(2 * encoded.length + 8);
+            COSWriter.writeString(encoded, out);
+            writeAscii(out, " Tj\n");
+            appendRaw(out);
+        } catch (IOException e) {
+            logAndThrow("drawString", e);
+        }
+    }
+
+    private static void writeAscii(ByteArrayOutputStream out, String s) throws IOException {
+        out.write(s.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    // PDFBox has no other way to show text that is already encoded.
+    @SuppressWarnings("deprecation")
+    private void appendRaw(ByteArrayOutputStream commands) throws IOException {
+        cs.appendRawCommands(commands.toByteArray());
+    }
+
     public void drawImage(PDImageXObject xobject, Matrix matrix) {
         try {
             cs.drawImage(xobject, matrix);
@@ -342,6 +376,51 @@ public class PdfContentStreamAdapter {
         } catch (IOException e) {
             logAndThrow("drawStringWithPositioning", e);
         }
+    }
+
+    /**
+     * As {@link #drawStringWithPositioning(Object[])}, with the substitutions of the current
+     * font, or null to leave them to PDFBox.
+     */
+    @SuppressWarnings("deprecation")
+    void drawStringWithPositioning(Object[] str, PdfBoxLigatures ligatures) {
+        try {
+            Object[] encoded = ligatures != null ? encodeStrings(str, ligatures) : null;
+            if (encoded == null) {
+                cs.showTextWithPositioning(str);
+                return;
+            }
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            writeAscii(out, "[");
+            for (Object obj : encoded) {
+                if (obj instanceof byte[]) {
+                    COSWriter.writeString((byte[]) obj, out);
+                } else {
+                    appendRaw(out);
+                    out.reset();
+                    cs.appendRawCommands(((Float) obj).floatValue());
+                }
+            }
+            writeAscii(out, "] TJ\n");
+            appendRaw(out);
+        } catch (IOException e) {
+            logAndThrow("drawStringWithPositioning", e);
+        }
+    }
+
+    /**
+     * The array with every string replaced by its bytes, or null when one cannot be encoded.
+     */
+    private static Object[] encodeStrings(Object[] str, PdfBoxLigatures ligatures) throws IOException {
+        Object[] result = new Object[str.length];
+        for (int i = 0; i < str.length; i++) {
+            result[i] = str[i] instanceof String ? ligatures.encode((String) str[i]) : str[i];
+            if (result[i] == null) {
+                return null;
+            }
+        }
+        return result;
     }
 
     public void applyPdfMatrix(AffineTransform transform) {
