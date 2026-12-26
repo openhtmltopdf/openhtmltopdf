@@ -56,6 +56,7 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 	private Object reuseKey;
 	// Routes the resources Batik loads, while building and while painting.
 	private BatikResourceLoader resourceLoader;
+	private final SvgTextPainter textPainter = new SvgTextPainter();
 
 	/**
 	 * @param box the box the SVG is drawn into, or null when the SVG is not tied to a box,
@@ -260,7 +261,9 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 
     @Override
     protected BridgeContext createBridgeContext(String svgVersion) {
-        return SVGImageExtension.newBridge(svgVersion, userAgent, userAgentCallback);
+        BridgeContext context = SVGImageExtension.newBridge(svgVersion, userAgent, userAgentCallback);
+        context.setTextPainter(textPainter);
+        return context;
     }
 
 	@Override
@@ -323,6 +326,7 @@ public class PDFTranscoder extends SVGAbstractTranscoder {
 			}
 
 			private void paint(Graphics2D graphics2D) {
+			    textPainter.setDeviceGraphics(outputDevice.isPDF() ? graphics2D.getClass() : null);
 			    if (transformed2) {
 			        graphics2D.transform(scale2);
 			    }

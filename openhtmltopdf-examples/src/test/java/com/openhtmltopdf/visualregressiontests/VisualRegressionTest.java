@@ -2556,4 +2556,12 @@ public class VisualRegressionTest {
     public void testSvgOpacity() throws IOException {
         assertTrue(vt.runTest("svg-opacity", TestSupport.WITH_SVG));
     }
+
+    /**
+     * Tests SVG text in fonts of the document: its layout, lines, strokes and right-to-left text.
+     */
+    @Test
+    public void testSvgText() throws IOException {
+        assertTrue(vt.runTest("svg-text", TestSupport.WITH_SVG));
+    }
 }

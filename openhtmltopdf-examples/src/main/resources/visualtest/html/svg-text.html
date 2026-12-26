@@ -1,0 +1,45 @@
+<html>
+<head>
+<style>
+@font-face { font-family: SourceSans; src: url(fonts/SourceSansPro-Regular.ttf); }
+@font-face { font-family: Karla; src: url(fonts/Karla-Bold.ttf); }
+@font-face { font-family: Naskh; src: url(fonts/NotoNaskhArabic-Regular.ttf); }
+@page { size: 440px 420px; margin: 10px; }
+body { margin: 0; }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="420" height="400" font-family="SourceSans" font-size="16">
+<defs><path id="p" d="M10 330 C 80 260, 160 260, 230 330"/></defs>
+<!-- Drawn as text. -->
+<text x="5" y="20">plain office AVATAR</text>
+<text x="220" y="20" letter-spacing="3">letter spacing</text>
+<text x="5" y="45" word-spacing="10">word spacing here</text>
+<text x="220" y="45" font-family="Karla">bold <tspan fill="red">and red</tspan> after</text>
+<text x="210" y="70" text-anchor="middle">middle</text>
+<text x="5" y="95" textLength="180">stretched spaces</text>
+<text x="220" y="95" textLength="180" lengthAdjust="spacingAndGlyphs">stretched glyphs</text>
+<text x="5" y="120" dy="0 5 5 -5 -5 5">wavytext</text>
+<text x="120" y="120" rotate="20">rotated glyphs</text>
+<text x="250 270 290 310" y="120">xpos</text>
+<text transform="translate(360,180) rotate(-60)">turned</text>
+<text x="5" y="180" opacity="0.4">opacity</text>
+<text x="300" y="260" writing-mode="tb">vertical</text>
+<text><textPath xlink:href="#p">along a curved path</textPath></text>
+<!-- With lines, strokes, and what is hidden. -->
+<text x="120" y="180" text-decoration="underline">under</text>
+<text x="180" y="180" text-decoration="overline">over</text>
+<text x="230" y="180" text-decoration="line-through">through</text>
+<text x="5" y="155" stroke="red" stroke-width="0.5" fill="white" font-size="24">stroke</text>
+<text x="120" y="150" fill="none" stroke="blue">no fill</text>
+<text x="200" y="150" visibility="hidden">hidden</text>
+<!-- From right to left, anchored at the lines. -->
+<g font-family="Naskh" direction="rtl">
+<path d="M400 205v30M200 205v30M70 205v30" stroke="red"/>
+<text x="400" y="225">مرحبا بكم</text>
+<text x="200" y="225" text-anchor="middle">مرحبا بكم</text>
+<text x="70" y="225" text-anchor="end">مرحبا بكم</text>
+</g>
+</svg>
+</body>
+</html>

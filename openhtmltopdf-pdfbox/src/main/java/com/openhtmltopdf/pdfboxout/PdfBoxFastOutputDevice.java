@@ -1709,7 +1709,7 @@ public class PdfBoxFastOutputDevice extends AbstractOutputDevice implements Outp
 			 * Create and set the fontTextDrawer to perform the font mapping.
 			 */
             if (_fontTextDrawer == null) {
-                _fontTextDrawer = new PdfBoxGraphics2DFontTextDrawer() {
+                _fontTextDrawer = new PositionedTextDrawer(_sharedContext) {
                     @Override
                     protected PDFont mapFont(Font font, IFontTextDrawerEnv env) {
                         FontSpecification spec = new FontSpecification();

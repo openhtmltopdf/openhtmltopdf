@@ -12,6 +12,7 @@ import java.text.AttributedCharacterIterator;
 import org.apache.batik.gvt.font.GVTFont;
 import org.apache.batik.gvt.font.GVTGlyphMetrics;
 import org.apache.batik.gvt.font.GVTGlyphVector;
+import org.apache.batik.gvt.text.ArabicTextHandler;
 import org.apache.batik.gvt.text.TextPaintInfo;
 import org.apache.batik.gvt.text.GVTAttributedCharacterIterator.TextAttribute;
 
@@ -21,22 +22,33 @@ public class OpenHtmlGvtGlyphVector implements GVTGlyphVector {
 	private final java.awt.font.GlyphVector vec;
 	private final GVTFont font;
 	private final FontRenderContext frc;
+	private final String text;
 	
-	public OpenHtmlGvtGlyphVector(java.awt.font.GlyphVector vec, GVTFont font, FontRenderContext frc) {
+	public OpenHtmlGvtGlyphVector(java.awt.font.GlyphVector vec, GVTFont font, FontRenderContext frc, String text) {
 		this.vec = vec;
 		this.font = font;
 		this.frc = frc;
+		this.text = text;
 	}
 	
 	@Override
 	public void draw(Graphics2D g2d, AttributedCharacterIterator arg1) {
-		if (arg1.getAttribute(TextAttribute.PAINT_INFO) != null) {
-			TextPaintInfo info = (TextPaintInfo) arg1.getAttribute(TextAttribute.PAINT_INFO);
-			// TODO: Rest of stuff in info.
-			g2d.setPaint(info.fillPaint);
+		arg1.first();
+		TextPaintInfo info = (TextPaintInfo) arg1.getAttribute(TextAttribute.PAINT_INFO);
+		if (info == null || !info.visible) {
+			return;
 		}
-		
-		g2d.fill(this.vec.getOutline());
+
+		Shape outline = this.vec.getOutline();
+		if (info.fillPaint != null) {
+			g2d.setPaint(info.fillPaint);
+			g2d.fill(outline);
+		}
+		if (info.strokePaint != null && info.strokeStroke != null) {
+			g2d.setPaint(info.strokePaint);
+			g2d.setStroke(info.strokeStroke);
+			g2d.draw(outline);
+		}
 	}
 
 	@Override
@@ -46,7 +58,17 @@ public class OpenHtmlGvtGlyphVector implements GVTGlyphVector {
 
 	@Override
 	public int getCharacterCount(int start, int end) {
-		return end - start + 1;
+		int count = 0;
+		for (int i = Math.max(0, start); i <= end; i++) {
+			// An Arabic ligature stands for two characters.
+			count += i < this.text.length() ? ArabicTextHandler.getNumChars(this.text.charAt(i)) : 1;
+		}
+		return count;
+	}
+
+	/** The characters of the glyphs. */
+	String getText() {
+		return this.text;
 	}
 
 	@Override
@@ -121,7 +143,17 @@ public class OpenHtmlGvtGlyphVector implements GVTGlyphVector {
 
 	@Override
 	public Rectangle2D getLogicalBounds() {
-		return this.vec.getLogicalBounds();
+		// Those of the vector do not follow glyphs that were moved.
+		Rectangle2D bounds = null;
+		for (int i = 0; i < this.vec.getNumGlyphs(); i++) {
+			Rectangle2D glyph = this.vec.getGlyphLogicalBounds(i).getBounds2D();
+			if (bounds == null) {
+				bounds = glyph;
+			} else {
+				bounds.add(glyph);
+			}
+		}
+		return bounds != null ? bounds : this.vec.getLogicalBounds();
 	}
 
 	@Override

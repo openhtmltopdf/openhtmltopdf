@@ -5,15 +5,18 @@ import java.awt.FontFormatException;
 import java.awt.font.FontRenderContext;
 import java.io.File;
 import java.io.IOException;
+import java.text.AttributedCharacterIterator;
 import java.text.CharacterIterator;
 import java.util.logging.Level;
 
+import com.openhtmltopdf.css.constants.IdentValue;
 import com.openhtmltopdf.outputdevice.helper.FontCache;
 import com.openhtmltopdf.util.LogMessageId;
 import com.openhtmltopdf.util.XRLog;
 import org.apache.batik.gvt.font.GVTFont;
 import org.apache.batik.gvt.font.GVTFontFamily;
 import org.apache.batik.gvt.font.GVTGlyphVector;
+import org.apache.batik.gvt.text.ArabicTextHandler;
 import org.apache.batik.gvt.font.GVTLineMetrics;
 
 /**
@@ -25,6 +28,8 @@ public class OpenHtmlGvtFont implements GVTFont {
 
 	private final Font baseFont;
 	private final GVTFontFamily fontFamily;
+	private int cssWeight = 400;
+	private IdentValue cssStyle = IdentValue.NORMAL;
 	
     public OpenHtmlGvtFont(File fontFile, GVTFontFamily family, float size, Float fontWeight, Float fontStyle) throws IOException, FontFormatException {
         Font font = FontCache.getTrueTypeFont(fontFile);
@@ -55,6 +60,25 @@ public class OpenHtmlGvtFont implements GVTFont {
 		this.fontFamily = family;
 	}
 	
+	/** Sets which face of its family this font is. */
+	OpenHtmlGvtFont withFace(int cssWeight, IdentValue cssStyle) {
+		this.cssWeight = cssWeight;
+		this.cssStyle = cssStyle;
+		return this;
+	}
+
+	int getCssWeight() {
+		return this.cssWeight;
+	}
+
+	IdentValue getCssStyle() {
+		return this.cssStyle;
+	}
+
+	float getFontSize() {
+		return this.baseFont.getSize2D();
+	}
+
 	@Override
 	public boolean canDisplay(char c) {
 		return this.baseFont.canDisplay(c);
@@ -99,12 +123,25 @@ public class OpenHtmlGvtFont implements GVTFont {
 	@Override
 	public GVTGlyphVector createGlyphVector(FontRenderContext frc,
 			CharacterIterator arg1) {
-		return new OpenHtmlGvtGlyphVector(this.baseFont.createGlyphVector(frc, arg1), this, frc);
+		if (arg1 instanceof AttributedCharacterIterator &&
+			ArabicTextHandler.containsArabic((AttributedCharacterIterator) arg1)) {
+			// The letters in the forms that join them to their neighbours.
+			String joined = ArabicTextHandler.createSubstituteString((AttributedCharacterIterator) arg1);
+			if (canDisplayUpTo(joined) == -1) {
+				return createGlyphVector(frc, joined);
+			}
+		}
+
+		StringBuilder text = new StringBuilder();
+		for (char c = arg1.first(); arg1.getIndex() < arg1.getEndIndex(); c = arg1.next()) {
+			text.append(c);
+		}
+		return createGlyphVector(frc, text.toString());
 	}
 
 	@Override
 	public GVTGlyphVector createGlyphVector(FontRenderContext frc, String arg1) {
-		return new OpenHtmlGvtGlyphVector(this.baseFont.createGlyphVector(frc, arg1), this, frc);
+		return new OpenHtmlGvtGlyphVector(this.baseFont.createGlyphVector(frc, arg1), this, frc, arg1);
 	}
 
 	@Override
@@ -116,7 +153,7 @@ public class OpenHtmlGvtFont implements GVTFont {
 	@Override
 	public GVTFont deriveFont(float arg0) {
 		Font newFont = this.baseFont.deriveFont(arg0);
-		return new OpenHtmlGvtFont(newFont, this.fontFamily, arg0);
+		return new OpenHtmlGvtFont(newFont, this.fontFamily, arg0).withFace(this.cssWeight, this.cssStyle);
 	}
 
 	@Override
