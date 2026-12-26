@@ -50,17 +50,23 @@ class ShadowMaskHelper {
         form.setBBox(new PDRectangle(1, 1));
         form.setResources(new PDResources());
 
-        // The mask is the luminosity of a group, which is black where nothing is painted.
+        try (PDPageContentStream content = new PDPageContentStream(doc, form)) {
+            content.shadingFill(createShading(doc, shadow.createGrid(MAX_STEPS_PER_SIDE), shadow.getBounds()));
+        }
+        return createLuminosityMask(form);
+    }
+
+    /**
+     * A graphics state whose soft mask is the luminosity of the form, in DeviceRGB, which
+     * is black where nothing is painted.
+     */
+    static PDExtendedGraphicsState createLuminosityMask(PDAppearanceStream form) {
         COSDictionary group = new COSDictionary();
         group.setItem(COSName.TYPE, COSName.GROUP);
         group.setItem(COSName.S, COSName.TRANSPARENCY);
         group.setItem(COSName.CS, COSName.DEVICERGB);
         group.setBoolean(COSName.I, true);
         form.getCOSObject().setItem(COSName.GROUP, group);
-
-        try (PDPageContentStream content = new PDPageContentStream(doc, form)) {
-            content.shadingFill(createShading(doc, shadow.createGrid(MAX_STEPS_PER_SIDE), shadow.getBounds()));
-        }
 
         COSDictionary mask = new COSDictionary();
         mask.setItem(COSName.TYPE, COSName.MASK);

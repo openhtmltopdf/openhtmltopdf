@@ -1,29 +1,34 @@
 package com.openhtmltopdf.pdfboxout;
 
-import java.util.List;
-import java.util.logging.Level;
-import java.awt.geom.*;
 import java.awt.Rectangle;
 import java.awt.Shape;
+import java.awt.geom.*;
+import java.io.IOException;
+import java.util.List;
 
 import com.openhtmltopdf.css.parser.FSRGBColor;
+import com.openhtmltopdf.css.style.derived.FSLinearGradient.StopPoint;
 import com.openhtmltopdf.css.style.derived.FSLinearGradient;
 import com.openhtmltopdf.css.style.derived.FSRadialGradient;
-import com.openhtmltopdf.css.style.derived.FSLinearGradient.StopPoint;
-import com.openhtmltopdf.util.LogMessageId;
-import com.openhtmltopdf.util.XRLog;
 
 import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSBoolean;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSFloat;
 import org.apache.pdfbox.cos.COSName;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.PDResources;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.common.function.PDFunctionType3;
 import org.apache.pdfbox.pdmodel.graphics.color.PDColor;
 import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 import org.apache.pdfbox.pdmodel.graphics.shading.PDShading;
 import org.apache.pdfbox.pdmodel.graphics.shading.PDShadingType2;
 import org.apache.pdfbox.pdmodel.graphics.shading.PDShadingType3;
+import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream;
+import org.apache.pdfbox.util.Matrix;
 
 public class GradientHelper {
     /**
@@ -31,20 +36,13 @@ public class GradientHelper {
      * 
      * @return shading for rendering linear gradient in PDF
      */
-    public static PDShading createLinearGradient(PdfBoxFastOutputDevice od, AffineTransform transform, FSLinearGradient gradient, Shape bounds)
+    public static PDShading createLinearGradient(PdfBoxFastOutputDevice od, AffineTransform transform, FSLinearGradient gradient, Shape bounds, Part part)
     {
         PDShadingType2 shading = new PDShadingType2(new COSDictionary());
         shading.setShadingType(PDShading.SHADING_TYPE2);
         shading.setColorSpace(PDDeviceRGB.INSTANCE);
 
         List<StopPoint> stopPoints = gradient.getStopPoints();
-
-        for (StopPoint stop : stopPoints) {
-            if (stop.getColor() instanceof FSRGBColor && ((FSRGBColor) stop.getColor()).hasAlpha()) {
-                XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.RENDER_GRADIENT_STOP_ALPHA_NOT_SUPPORTED);
-                break;
-            }
-        }
 
         Rectangle rect = bounds.getBounds();
 
@@ -84,7 +82,7 @@ public class GradientHelper {
             shading.getCOSObject().setItem(COSName.DOMAIN, shadingDomain);
         }
 
-        PDFunctionType3 type3 = buildType3Function(stopPoints, axisStart, axisEnd - axisStart);
+        PDFunctionType3 type3 = buildType3Function(stopPoints, axisStart, axisEnd - axisStart, part);
 
         COSArray extend = new COSArray();
         extend.add(COSBoolean.TRUE);
@@ -99,19 +97,12 @@ public class GradientHelper {
      * first stop's radius to the last's, extended both ways. {@link #radialGradientMatrix}
      * maps the unit circle onto the gradient's ellipse on the page.
      */
-    public static PDShading createRadialGradient(FSRadialGradient gradient) {
+    public static PDShading createRadialGradient(FSRadialGradient gradient, Part part) {
         PDShadingType3 shading = new PDShadingType3(new COSDictionary());
         shading.setShadingType(PDShading.SHADING_TYPE3);
         shading.setColorSpace(PDDeviceRGB.INSTANCE);
 
         List<StopPoint> stopPoints = gradient.getStopPoints();
-        for (StopPoint stop : stopPoints) {
-            if (stop.getColor() instanceof FSRGBColor && ((FSRGBColor) stop.getColor()).hasAlpha()) {
-                XRLog.log(Level.WARNING, LogMessageId.LogMessageId0Param.RENDER_GRADIENT_STOP_ALPHA_NOT_SUPPORTED);
-                break;
-            }
-        }
-
         float axisStart = gradient.getAxisStart();
         float axisEnd = gradient.getAxisEnd();
         float rx = gradient.getRadiusX();
@@ -134,7 +125,7 @@ public class GradientHelper {
             shading.getCOSObject().setItem(COSName.DOMAIN, domain);
         }
 
-        shading.setFunction(buildType3Function(stopPoints, axisStart, axisEnd - axisStart));
+        shading.setFunction(buildType3Function(stopPoints, axisStart, axisEnd - axisStart, part));
 
         COSArray extend = new COSArray();
         extend.add(COSBoolean.TRUE);
@@ -251,8 +242,10 @@ public class GradientHelper {
      * @param axisLength
      *            length of the shading axis, ie. how far apart the first and last
      *            stop points are.
+     * @param part
+     *            what of the colours the function gives.
      */
-    private static PDFunctionType3 buildType3Function(List<StopPoint> stopPoints, float axisStart, float axisLength) {
+    private static PDFunctionType3 buildType3Function(List<StopPoint> stopPoints, float axisStart, float axisLength, Part part) {
         COSDictionary function = new COSDictionary();
         function.setInt(COSName.FUNCTION_TYPE, 3);
 
@@ -275,7 +268,7 @@ public class GradientHelper {
         if (previousPos > 0) {
             // The axis starts a little before a hard change of color at the first
             // stop: the first color up to it.
-            addSegment(functions, encode, first, first, domain);
+            addSegment(functions, encode, first, first, domain, part);
         }
 
         for (int i = 1; i < stopPoints.size(); i++) {
@@ -286,7 +279,7 @@ public class GradientHelper {
             if (functions.size() > 0) {
                 bounds.add(new COSFloat(previousPos));
             }
-            addSegment(functions, encode, stopPoints.get(i - 1), stopPoints.get(i), domain);
+            addSegment(functions, encode, stopPoints.get(i - 1), stopPoints.get(i), domain, part);
             previousPos = pos;
         }
 
@@ -296,7 +289,7 @@ public class GradientHelper {
             if (functions.size() > 0) {
                 bounds.add(new COSFloat(previousPos));
             }
-            addSegment(functions, encode, last, last, domain);
+            addSegment(functions, encode, last, last, domain, part);
         }
 
         function.setItem(COSName.FUNCTIONS, functions);
@@ -308,8 +301,8 @@ public class GradientHelper {
     }
 
     private static void addSegment(COSArray functions, COSArray encode,
-            StopPoint from, StopPoint to, COSArray domain) {
-        functions.add(buildType2Function(from, to, domain));
+            StopPoint from, StopPoint to, COSArray domain, Part part) {
+        functions.add(buildType2Function(from, to, domain, part));
         encode.add(new COSFloat(0));
         encode.add(new COSFloat(1));
     }
@@ -317,21 +310,59 @@ public class GradientHelper {
     /**
      * An exponential function (n = 1) from the color of one stop to that of the next.
      */
-    private static COSDictionary buildType2Function(StopPoint from, StopPoint to, COSArray domain) {
+    private static COSDictionary buildType2Function(StopPoint from, StopPoint to, COSArray domain, Part part) {
         COSDictionary type2Function = new COSDictionary();
         type2Function.setInt(COSName.FUNCTION_TYPE, 2);
-        type2Function.setItem(COSName.C0, rgb((FSRGBColor) from.getColor()));
-        type2Function.setItem(COSName.C1, rgb((FSRGBColor) to.getColor()));
+        type2Function.setItem(COSName.C0, part.of((FSRGBColor) from.getColor()));
+        type2Function.setItem(COSName.C1, part.of((FSRGBColor) to.getColor()));
         type2Function.setInt(COSName.N, 1);
         type2Function.setItem(COSName.DOMAIN, domain);
         return type2Function;
     }
 
-    private static COSArray rgb(FSRGBColor color) {
-        COSArray c = new COSArray();
-        c.add(new COSFloat(color.getRed() / 255f));
-        c.add(new COSFloat(color.getGreen() / 255f));
-        c.add(new COSFloat(color.getBlue() / 255f));
-        return c;
+    /**
+     * What a shading shows of the colors of a gradient.
+     */
+    enum Part {
+        /** The colors without their alpha. */
+        COLOR,
+        /** The alpha, as a gray for a luminosity mask. */
+        ALPHA,
+        /** The colors as they look on white, where transparency is not allowed. */
+        ON_WHITE;
+
+        private COSArray of(FSRGBColor color) {
+            COSArray c = new COSArray();
+            for (int component : new int[] { color.getRed(), color.getGreen(), color.getBlue() }) {
+                float value = component / 255f;
+                if (this == ALPHA) {
+                    value = color.getAlpha();
+                } else if (this == ON_WHITE) {
+                    value = 1 - (1 - value) * color.getAlpha();
+                }
+                c.add(new COSFloat(value));
+            }
+            return c;
+        }
+    }
+
+    /**
+     * A graphics state with a soft mask that is the luminosity of the shading, in the space
+     * of the page.
+     *
+     * @param area what the mask covers; nothing is painted outside of it
+     * @param matrix from the space of the shading to that of the page
+     */
+    static PDExtendedGraphicsState createMask(
+            PDDocument doc, PDShading alpha, PDRectangle area, AffineTransform matrix) throws IOException {
+        PDAppearanceStream form = new PDAppearanceStream(doc);
+        form.setBBox(area);
+        form.setResources(new PDResources());
+
+        try (PDPageContentStream content = new PDPageContentStream(doc, form)) {
+            content.transform(new Matrix(matrix));
+            content.shadingFill(alpha);
+        }
+        return ShadowMaskHelper.createLuminosityMask(form);
     }
 }

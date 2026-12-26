@@ -449,7 +449,7 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
 
             FSRGBColor col = (FSRGBColor) sp.getColor();
 
-            colors.add(new Color(col.getRed() / 255f, col.getGreen() / 255f, col.getBlue() / 255f));
+            colors.add(awtColor(col));
             fractions.add(fraction);
         }
 
@@ -537,14 +537,15 @@ public class Java2DOutputDevice extends AbstractOutputDevice implements OutputDe
     }
 
     private static Color awtColor(FSRGBColor col) {
-        return new Color(col.getRed() / 255f, col.getGreen() / 255f, col.getBlue() / 255f);
+        return new Color(col.getRed() / 255f, col.getGreen() / 255f, col.getBlue() / 255f, col.getAlpha());
     }
 
     private static Color mix(FSRGBColor a, FSRGBColor b, float t) {
         return new Color(
                 (a.getRed() + (b.getRed() - a.getRed()) * t) / 255f,
                 (a.getGreen() + (b.getGreen() - a.getGreen()) * t) / 255f,
-                (a.getBlue() + (b.getBlue() - a.getBlue()) * t) / 255f);
+                (a.getBlue() + (b.getBlue() - a.getBlue()) * t) / 255f,
+                a.getAlpha() + (b.getAlpha() - a.getAlpha()) * t);
     }
 
     /**

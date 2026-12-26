@@ -2489,6 +2489,14 @@ public class VisualRegressionTest {
     }
 
     /**
+     * Tests gradients with colors that are not opaque, over background colors and each other.
+     */
+    @Test
+    public void testGradientAlpha() throws IOException {
+        assertTrue(vt.runTest("gradient-alpha", TestSupport.WITH_FONT));
+    }
+
+    /**
      * Tests word-break, and overflow-wrap as the name of word-wrap.
      */
     @Test

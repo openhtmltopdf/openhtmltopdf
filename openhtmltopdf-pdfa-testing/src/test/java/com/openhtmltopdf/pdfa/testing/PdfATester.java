@@ -171,6 +171,17 @@ public class PdfATester {
     }
 
     /**
+     * Gradients with colors that are not opaque are painted through a soft mask, which
+     * PDF/A-1 forbids and later versions allow.
+     */
+    @Test
+    public void testGradientAlpha() throws Exception {
+        assertTrue(run("gradient-alpha", PDFAFlavour.PDFA_1_B, PdfAConformance.PDFA_1_B));
+        assertTrue(run("gradient-alpha", PDFAFlavour.PDFA_2_A, PdfAConformance.PDFA_2_A));
+        assertTrue(run("gradient-alpha", PDFAFlavour.PDFA_3_B, PdfAConformance.PDFA_3_B));
+    }
+
+    /**
      * Blurred box shadows are painted through a soft mask, which PDF/A-1 forbids and
      * later versions allow.
      */

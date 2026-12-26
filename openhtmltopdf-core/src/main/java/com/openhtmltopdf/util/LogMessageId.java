@@ -28,8 +28,8 @@ public interface LogMessageId {
         RENDER_LINEAR_GRADIENT_IS_NOT_SUPPORTED(XRLog.RENDER, "linear-gradient(...) is not supported in this output device"),
         RENDER_ALPHA_NOT_ALLOWED_IN_PDFA1(XRLog.RENDER, "Transparency (the alpha of rgba()/hsla() colors) is not allowed in PDF/A-1. Rendering the color fully opaque."),
         RENDER_SHADOW_BLUR_NOT_ALLOWED_IN_PDFA1(XRLog.RENDER, "Transparency (needed for blurred box shadows) is not allowed in PDF/A-1. Leaving out the shadows with a blur."),
+        RENDER_GRADIENT_ALPHA_NOT_ALLOWED_IN_PDFA1(XRLog.RENDER, "Transparency (the alpha of gradient color stops) is not allowed in PDF/A-1. Rendering the gradient as it looks on white."),
         RENDER_OPACITY_NOT_ALLOWED_IN_PDFA1(XRLog.RENDER, "Transparency (the CSS opacity property) is not allowed in PDF/A-1. Rendering the content fully opaque."),
-        RENDER_GRADIENT_STOP_ALPHA_NOT_SUPPORTED(XRLog.RENDER, "Alpha in linear-gradient() color stops is not supported. Rendering the stop fully opaque."),
 
         GENERAL_EXCEPTION_SHAPING_TEXT(XRLog.GENERAL, "Exception while shaping text"),
         GENERAL_EXCEPTION_DESHAPING_TEXT(XRLog.GENERAL, "Exception while deshaping text"),

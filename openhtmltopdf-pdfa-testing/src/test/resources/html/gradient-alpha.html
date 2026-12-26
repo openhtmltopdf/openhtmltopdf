@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Transparent gradients</title>
+<meta name="description" content="Boxes with gradients that are partly transparent"/>
+<style>
+body {
+  font-family: 'TestFont';
+}
+p {
+  padding: 10px;
+  background-color: #ffd54f;
+}
+.linear {
+  background-image: linear-gradient(to right, #c62828, transparent, rgba(0, 0, 255, 0.5));
+}
+.radial {
+  background-image: radial-gradient(circle, rgba(0, 0, 255, 0.4), transparent);
+}
+.group {
+  opacity: 0.5;
+}
+</style>
+</head>
+<body>
+<p class="linear">A linear gradient with a transparent color.</p>
+<p class="radial">A radial gradient with a transparent color.</p>
+<p class="linear group">The same in an opacity group.</p>
+</body>
+</html>
