@@ -29,6 +29,7 @@ import org.apache.pdfbox.io.IOUtils;
 import org.apache.pdfbox.pdfparser.PDFStreamParser;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.documentinterchange.markedcontent.PDMarkedContent;
 import org.apache.pdfbox.pdmodel.documentinterchange.markedcontent.PDPropertyList;
 import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureElement;
 import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureNode;
@@ -37,6 +38,8 @@ import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import org.apache.pdfbox.pdmodel.common.COSObjectable;
+import org.apache.pdfbox.text.PDFMarkedContentExtractor;
+import org.apache.pdfbox.text.TextPosition;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.verapdf.gf.foundry.VeraGreenfieldFoundryProvider;
@@ -154,6 +157,58 @@ public class SemanticTaggingTester {
     public void testDecorativeImageInARunningLinkIsAnArtifact() throws Exception {
         assertTrue(run("pdfua-running-decorative-image"));
         assertEquals(Collections.emptyList(), figureAlts("pdfua-running-decorative-image"));
+    }
+
+    /**
+     * Content with aria-hidden="true" is an artifact, without structure elements: only the
+     * cells of visible rows stay, so that the columns line up, and links, so that their
+     * annotations are tagged.
+     */
+    @Test
+    public void testAriaHiddenContentIsAnArtifact() throws Exception {
+        assertTrue(run("pdfua-aria-hidden"));
+
+        StringBuilder artifacts = new StringBuilder();
+        StringBuilder tagged = new StringBuilder();
+        collectText("pdfua-aria-hidden", artifacts, tagged);
+        assertEquals("every visible text is tagged", "123456789ABC",
+                tagged.toString().replace("seen", "").replaceAll("[\\s\u2022]", "")
+                        .chars().sorted().mapToObj(c -> String.valueOf((char) c)).collect(Collectors.joining()));
+        assertTrue("no visible text is an artifact: " + artifacts, !artifacts.toString().contains("seen"));
+        for (String hidden : Arrays.asList("footer", "permalink", "inline", "bold", "generated", "first", "text",
+                "heading", "paragraph", "link", "positioned", "float", "translucent", "transformed", "column",
+                "item", "cell", "head", "row", "body")) {
+            assertTrue(hidden + " is painted as an artifact: " + artifacts,
+                    artifacts.toString().contains("HIDDEN " + hidden));
+        }
+
+        List<String> tags = structureTypes("pdfua-aria-hidden");
+        assertEquals(Collections.emptyList(), figureAlts("pdfua-aria-hidden"));
+        assertEquals(0, tags.stream().filter("H2"::equals).count());
+        assertEquals("the permalink, two links in hidden content and the footer's", 4,
+                tags.stream().filter("Link"::equals).count());
+        assertEquals(Collections.singletonList("L[LI[Lbl, LBody], LI[Lbl, LBody]]"), lists("pdfua-aria-hidden"));
+        assertEquals("the hidden row and row group are left out", 3, tags.stream().filter("TR"::equals).count());
+        assertEquals("a hidden cell stays, empty", 2, tags.stream().filter("TH"::equals).count());
+        assertEquals(3, tags.stream().filter("TD"::equals).count());
+    }
+
+    private static void collectText(String resource, StringBuilder artifacts, StringBuilder tagged) throws Exception {
+        try (PDDocument doc = Loader.loadPDF(new File("target/test/pdf/" + resource + "--PDFUA_1.pdf"))) {
+            for (PDPage page : doc.getPages()) {
+                PDFMarkedContentExtractor extractor = new PDFMarkedContentExtractor();
+                extractor.processPage(page);
+                for (PDMarkedContent content : extractor.getMarkedContents()) {
+                    StringBuilder text = "Artifact".equals(content.getTag()) ? artifacts : tagged;
+                    for (Object item : content.getContents()) {
+                        if (item instanceof TextPosition) {
+                            text.append(((TextPosition) item).getUnicode());
+                        }
+                    }
+                    text.append(' ');
+                }
+            }
+        }
     }
 
     @Test

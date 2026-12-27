@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="EN-US">
+<head>
+  <title>Fictional Garden Club: structure example</title>
+  <meta name="subject" content="PDF/UA aria-hidden"/>
+  <meta name="author" content="Fictional Garden Club"/>
+  <meta name="description" content="Content with aria-hidden=true is painted as an artifact"/>
+  <style>
+  @page {
+    size: 500px 1100px;
+    margin: 20px 20px 60px 20px;
+    @bottom-center { font-family: 'TestFont'; font-size: 12px; content: element(footer); }
+  }
+  body { margin: 0; font-family: 'TestFont'; font-size: 15px; }
+  #footer { position: running(footer); }
+  .icon::before { content: 'HIDDEN generated '; }
+  td, th { border: 1px solid #888; }
+  </style>
+</head>
+<body>
+  <div id="footer"><a href="https://example.com" title="Homepage"><span aria-hidden="true">HIDDEN footer</span> seen1</a></div>
+
+  <h1>seen2 <a href="#top" title="Permalink" aria-hidden="true">HIDDEN permalink</a></h1>
+  <p id="top">seen3 <span aria-hidden="true">HIDDEN inline <b>HIDDEN bold</b></span> seen4 <i class="icon" aria-hidden="true"></i></p>
+  <div><b aria-hidden="true">HIDDEN first</b> seen5</div>
+  <p>seen6 <span aria-hidden="false">seen7</span></p>
+
+  <div aria-hidden="true" title="HIDDEN title" style="position: relative; background: #eee; border: 1px solid red">HIDDEN text
+    <h2>HIDDEN heading</h2>
+    <p aria-hidden="false">HIDDEN paragraph <a href="https://example.com/a" title="Inner link">HIDDEN link</a></p>
+    <div style="position: absolute; right: 0; top: 0">HIDDEN positioned</div>
+    <div style="float: right; text-shadow: 1px 1px red">HIDDEN float</div>
+    <div style="opacity: 0.5">HIDDEN translucent</div>
+    <div style="transform: rotate(1deg)">HIDDEN transformed</div>
+    <div style="columns: 2"><p>HIDDEN column</p><p>HIDDEN column</p></div>
+    <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAHElEQVR4nGP4sM8RjpTjp8ERAxUlkDnIiqgoAQDh82DhFUXpLQAAAABJRU5ErkJggg==" width="16" height="16" alt="HIDDEN image"/>
+    <ul><li>HIDDEN item</li></ul>
+    <table><tr><td>HIDDEN cell</td></tr></table>
+  </div>
+
+  <ul>
+    <li>seen8</li>
+    <li aria-hidden="true">HIDDEN item</li>
+    <li>seen9</li>
+  </ul>
+
+  <table>
+    <tr><th>seenA</th><th aria-hidden="true">HIDDEN head</th></tr>
+    <tr aria-hidden="true"><td>HIDDEN row</td><td>HIDDEN row</td></tr>
+    <tr><td>seenB</td><td aria-hidden="true" title="HIDDEN title">HIDDEN <a href="https://example.com/b" title="Cell link">HIDDEN link</a></td></tr>
+  </table>
+  <table>
+    <tbody aria-hidden="true"><tr><td>HIDDEN body</td></tr></tbody>
+    <tbody><tr><td>seenC</td></tr></tbody>
+  </table>
+</body>
+</html>

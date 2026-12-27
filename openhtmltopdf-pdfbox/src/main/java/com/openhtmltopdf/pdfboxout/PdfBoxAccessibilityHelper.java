@@ -232,7 +232,7 @@ public class PdfBoxAccessibilityHelper {
         }
 
         void handleTitleAttribute() {
-            if (box != null && box.getElement() != null) {
+            if (box != null && box.getElement() != null && !isAriaHidden(box)) {
                 String alternate = box.getElement().getAttribute("title");
                 if (!alternate.isEmpty()) {
                     this.elem.setAlternateDescription(alternate);
@@ -2138,6 +2138,57 @@ public class PdfBoxAccessibilityHelper {
     private static final Token NESTED_RUNNING = new Token();
     private static final Token RUNNING_LINK_TEXT = new Token();
 
+    /**
+     * Content hidden from assistive technology with <code>aria-hidden="true"</code> is
+     * painted as a Layout artifact and gets no structure elements, with two exceptions
+     * that the document needs to stay valid: a cell of a row that is not hidden itself
+     * stays as an empty cell, so that the columns still line up, and a link keeps its
+     * Link element (without content), as its annotation must be tagged (PDF/UA-1 7.18).
+     */
+    private Token startAriaHidden(StructureType type, Box box) {
+        switch (type) {
+        case TEXT:
+        case REPLACED:
+        case LIST_MARKER:
+        case TEXT_SHADOW:
+            ensureAriaHiddenLinkStructure(box);
+            _cs.beginMarkedContent(COSName.ARTIFACT, createLineBreakArtifact());
+            return TRUE_TOKEN;
+        case BACKGROUND:
+            if (box.hasNonTextContent(_ctx)) {
+                _cs.beginMarkedContent(COSName.ARTIFACT, createBackgroundArtifact(type, box));
+                return TRUE_TOKEN;
+            }
+            return FALSE_TOKEN;
+        default:
+            ensureAriaHiddenLinkStructure(box);
+            if (box instanceof TableCellBox && !box.isAnonymous() && !isAriaHidden(box.getParent())) {
+                ensureStructure(type, box);
+            }
+            return FALSE_TOKEN;
+        }
+    }
+
+    /**
+     * Creates the Link element of the link that this box is, or is in, if any.
+     */
+    private void ensureAriaHiddenLinkStructure(Box box) {
+        for (Box current = box; current != null; current = current.getParent()) {
+            org.w3c.dom.Element element = current.getElement();
+            if (element != null && !current.isAnonymous() &&
+                "a".equals(element.getTagName()) && element.hasAttribute("href")) {
+                ensureStructure(null, current);
+                return;
+            }
+        }
+    }
+
+    private void ensureStructure(StructureType type, Box box) {
+        if (box.getAccessibilityObject() == null) {
+            setupStructureElement(createStructureItem(type, box), box);
+        }
+    }
+
     public Token startStructure(StructureType type, Box box) {
             // Check for items that appear on every page (fixed, running, page margins).
             if (type == StructureType.RUNNING) {
@@ -2157,9 +2208,10 @@ public class PdfBoxAccessibilityHelper {
                 // Detect content inside anchor elements to create /Link structure (PDF/UA-1 §7.18).
                 // Note: SimplePainter (used for running content) doesn't emit INLINE structure
                 // calls, so we detect anchors at the TEXT/REPLACED level via DOM ancestry.
-                if (type == StructureType.REPLACED && isDecorativeImage(box)) {
-                    // A decorative image stays part of the running artifact, even inside a
-                    // link; the link itself still gets its /Link structure element, so its
+                if ((type == StructureType.REPLACED && isDecorativeImage(box)) ||
+                    ((type == StructureType.TEXT || type == StructureType.REPLACED) && isAriaHidden(box))) {
+                    // A decorative image, or content hidden with aria-hidden, stays part of
+                    // the running artifact, even inside a link; the link itself still gets its /Link structure element, so its
                     // annotation is tagged (7.18) whatever else the link contains.
                     org.w3c.dom.Element anchorElem = findAnchorAncestor(box);
                     if (anchorElem != null) {
@@ -2192,17 +2244,17 @@ public class PdfBoxAccessibilityHelper {
                 return INSIDE_RUNNING;
             }
 
+            if (isAriaHidden(box)) {
+                return startAriaHidden(type, box);
+            }
+
             switch (type) {
             case LAYER:
             case FLOAT:
             case BLOCK:
             case INLINE:
             case INLINE_CHILD_BOX: {
-                AbstractStructualElement struct = (AbstractStructualElement) box.getAccessibilityObject();
-                if (struct == null) {
-                    struct = createStructureItem(type, box);
-                    setupStructureElement(struct, box);
-                }
+                ensureStructure(type, box);
                 return FALSE_TOKEN;
             }
             case BACKGROUND: {
@@ -2283,11 +2335,7 @@ public class PdfBoxAccessibilityHelper {
                     return TRUE_TOKEN;
                 }
 
-                AbstractStructualElement struct = (AbstractStructualElement) box.getAccessibilityObject();
-                if (struct == null) {
-                    struct = createStructureItem(type, box);
-                    setupStructureElement(struct, box);
-                }
+                ensureStructure(type, box);
 
                 FigureContentItem current = createFigureContentStructureItem(type, box);
 
@@ -2457,6 +2505,26 @@ public class PdfBoxAccessibilityHelper {
                 && "img".equals(element.getTagName())
                 && element.hasAttribute("alt")
                 && element.getAttribute("alt").isEmpty();
+    }
+
+    /**
+     * True for a box whose element, or an ancestor of it, has {@code aria-hidden="true"}. As in
+     * a browser, {@code aria-hidden="false"} further down does not show the content again. The
+     * element tree is searched rather than the box tree, which positioned boxes are taken out of.
+     */
+    private static boolean isAriaHidden(Box box) {
+        Box current = box;
+        while (current != null && current.getElement() == null) {
+            // An anonymous box, for example of a line.
+            current = current.getParent();
+        }
+        Node node = current != null ? current.getElement() : null;
+        for (; node instanceof org.w3c.dom.Element; node = node.getParentNode()) {
+            if ("true".equals(((org.w3c.dom.Element) node).getAttribute("aria-hidden"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
