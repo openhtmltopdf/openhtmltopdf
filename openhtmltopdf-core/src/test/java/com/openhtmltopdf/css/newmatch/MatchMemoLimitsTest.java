@@ -179,6 +179,110 @@ public class MatchMemoLimitsTest {
         assertTrue("steps " + steps, steps <= 2L * n * n);
     }
 
+    /**
+     * A result was kept per rule and sibling, so many rules with a
+     * subsequent-sibling combinator or :nth-child(of) filled the heap.
+     */
+    @Test(timeout = 60_000)
+    public void testResultsNotKeptPerRuleAndSibling() {
+        int n = 1000;
+        String[] selectors = {
+            ".z# ~ b",
+            ":is(.z#) ~ b",
+            "b:nth-child(1 of .z#, b)",
+        };
+        for (String selector : selectors) {
+            StringBuilder css = new StringBuilder();
+            for (int i = 0; i < n; i++) {
+                css.append(selector.replace("#", "" + i)).append(" { letter-spacing: 1px }\n");
+            }
+            CountingTreeResolver treeRes = new CountingTreeResolver();
+            Matcher m = matcher(css.toString(), treeRes);
+            Document doc = flat("i", n);
+            doc.getDocumentElement().appendChild(doc.createElement("b"));
+            styleAll(m, treeRes, doc);
+            assertTrue(selector + ": kept " + m.memoSize(), m.memoSize() <= 10 * n);
+        }
+    }
+
+    /** The results that are kept per element are bounded. */
+    @Test(timeout = 60_000)
+    public void testKeptResultsBounded() {
+        int n = 1000;
+        StringBuilder css = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            css.append("b:is(.z").append(i).append(" b) { letter-spacing: 1px }\n");
+        }
+        CountingTreeResolver treeRes = new CountingTreeResolver();
+        Matcher m = matcher(css.toString(), treeRes);
+        styleAll(m, treeRes, flat("b", n));
+        assertTrue("kept " + m.memoSize(), m.memoSize() <= MatchMemo.MAX_RESULTS);
+    }
+
+    /** Sibling combinators and :nth-child(of), in any order of asking, against a search by hand. */
+    @Test
+    public void testSiblingsAgainstBruteForce() {
+        String[] selectors = {
+            ".a ~ .b",
+            ".a ~ .b ~ .c",
+            ":is(.a ~ .b) ~ .c",
+            ".c:is(.a ~ .b ~ *)",
+            ".b:nth-child(2 of .a, .b)",
+            ".b:nth-child(even of .a ~ *)",
+        };
+        Random rnd = new Random(20261227L);
+        for (String selector : selectors) {
+            int matched = 0;
+            for (int tree = 0; tree < 60; tree++) {
+                Document doc = newDocument();
+                Element root = doc.createElement("r");
+                doc.appendChild(root);
+                int count = tree % 10 == 0 ? 200 : rnd.nextInt(12);
+                for (int i = 0; i < count; i++) {
+                    Element e = doc.createElement("p");
+                    if (rnd.nextDouble() < (count > 100 ? 0.05 : 0.6)) {
+                        e.setAttribute("class", CLASSES[rnd.nextInt(CLASSES.length)]);
+                    }
+                    root.appendChild(e);
+                }
+                List<Element> all = children(root);
+                List<Element> order = new ArrayList<>(all);
+                Collections.shuffle(order, rnd);
+                Matcher m = matcher(selector + " { letter-spacing: 1px }", new CountingTreeResolver());
+                for (Element e : order) {
+                    boolean expected = siblingsByHand(selector, all, all.indexOf(e));
+                    assertEquals(selector + " at " + all.indexOf(e), expected ? "1px" : null, spacing(m, e));
+                    if (expected) {
+                        matched++;
+                    }
+                }
+            }
+            assertTrue(selector + " never matched", matched > 0);
+        }
+    }
+
+    private static boolean siblingsByHand(String selector, List<Element> all, int at) {
+        Element e = all.get(at);
+        List<Element> before = all.subList(0, at);
+        switch (selector) {
+        case ".a ~ .b":
+            return is(e, "b") && before.stream().anyMatch(s -> is(s, "a"));
+        case ".a ~ .b ~ .c":
+        case ":is(.a ~ .b) ~ .c":
+        case ".c:is(.a ~ .b ~ *)":
+            return is(e, "c") && before.stream().anyMatch(s -> siblingsByHand(".a ~ .b", all, all.indexOf(s)));
+        case ".b:nth-child(2 of .a, .b)":
+            return is(e, "b") && before.stream().filter(s -> is(s, "a") || is(s, "b")).count() == 1;
+        case ".b:nth-child(even of .a ~ *)": {
+            long passing = all.subList(0, at + 1).stream()
+                    .filter(s -> all.subList(0, all.indexOf(s)).stream().anyMatch(t -> is(t, "a"))).count();
+            return is(e, "b") && passing > 0 && passing % 2 == 0;
+        }
+        default:
+            throw new AssertionError(selector);
+        }
+    }
+
     /** Restyling an element after the document changed matches it anew. */
     @Test
     public void testRestyleForgetsResults() {

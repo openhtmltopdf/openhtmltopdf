@@ -151,8 +151,7 @@ public class Selector {
     private boolean anyPreviousSibling(Object e, TreeResolver treeRes, int index, MatchMemo.Test test) {
         MatchMemo memo = MatchMemo.begin();
         try {
-            return memo.exists(this, index, e, null, treeRes::getPreviousSiblingElement,
-                    sib -> memo.matches(siblingSelector, index, sib, null, test));
+            return memo.anyPreviousSibling(this, index, e, null, treeRes, test);
         } finally {
             memo.end();
         }

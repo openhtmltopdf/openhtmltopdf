@@ -676,11 +676,10 @@ abstract class Condition {
                 // anew per sibling took time exponential in the nesting.
                 MatchMemo memo = MatchMemo.begin();
                 try {
-                    if (!memo.matches(this, 0, e, null, s -> matchesOf(s, attRes, treeRes))) {
+                    position = memo.positionAmongPassing(this, e, treeRes, s -> matchesOf(s, attRes, treeRes));
+                    if (position == 0) {
                         return false;
                     }
-                    position = 1 + memo.count(this, 0, e, treeRes::getPreviousSiblingElement,
-                            s -> memo.matches(this, 0, s, null, x -> matchesOf(x, attRes, treeRes)));
                 } finally {
                     memo.end();
                 }

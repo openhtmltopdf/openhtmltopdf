@@ -105,7 +105,18 @@ public class ComplexSelector {
         // kept for this match only: in the memo of the document they added up to the
         // number of anchors times the elements each looked at. Selectors nested in
         // the compounds still use the memo of the match in progress.
-        MatchMemo memo = backtracks ? new MatchMemo() : null;
+        if (!backtracks) {
+            return matchesRelativeTo(null, anchor, attRes, treeRes);
+        }
+        MatchMemo current = MatchMemo.begin();
+        try {
+            return matchesRelativeTo(new MatchMemo(current), anchor, attRes, treeRes);
+        } finally {
+            current.end();
+        }
+    }
+
+    private boolean matchesRelativeTo(MatchMemo memo, Object anchor, AttributeResolver attRes, TreeResolver treeRes) {
         if (relativeCombinator == DESCENDANT || relativeCombinator == CHILD) {
             return anyInSubtree(memo, ((Node) anchor).getFirstChild(), anchor, attRes, treeRes);
         }
@@ -180,7 +191,7 @@ public class ComplexSelector {
         }
         case SUBSEQUENT_SIBLING:
             if (memo != null) {
-                return memo.exists(this, index, element, anchor, treeRes::getPreviousSiblingElement, test);
+                return memo.anyPreviousSibling(this, index, element, anchor, treeRes, test);
             }
             for (Object s = treeRes.getPreviousSiblingElement(element); s != null; s = treeRes.getPreviousSiblingElement(s)) {
                 if (test.test(s)) {
