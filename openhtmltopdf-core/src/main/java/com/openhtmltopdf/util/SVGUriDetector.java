@@ -42,7 +42,12 @@ public class SVGUriDetector {
 
         // Everything between the scheme and the first comma is the media type plus
         // its parameters, ie. data:image/svg+xml;charset=utf-8;base64,....
-        return uri.regionMatches(true, "data:".length(), SVG_MIME_TYPE, 0, SVG_MIME_TYPE.length());
+        // The media type must end there: a longer type that merely starts with
+        // image/svg+xml, such as image/svg+xmlfoo, is a different media type.
+        int mediaTypeEnd = "data:".length() + SVG_MIME_TYPE.length();
+        return mediaTypeEnd <= comma
+                && uri.regionMatches(true, "data:".length(), SVG_MIME_TYPE, 0, SVG_MIME_TYPE.length())
+                && (mediaTypeEnd == comma || uri.charAt(mediaTypeEnd) == ';');
     }
 
     /**
@@ -105,6 +110,28 @@ public class SVGUriDetector {
 
         // SVG is XML, so the element name is case sensitive. The namespace is checked
         // as well to catch documents that use a prefix other than the usual svg:.
-        return head.contains("<svg") || head.contains(SVG_NAMESPACE);
+        return containsSvgElement(head) || head.contains(SVG_NAMESPACE);
+    }
+
+    /**
+     * Returns true if the text contains an {@code svg} element start tag. The
+     * element name must end there, so {@code <svgfoo>} does not count.
+     */
+    private static boolean containsSvgElement(String head) {
+        int from = 0;
+        while (true) {
+            int at = head.indexOf("<svg", from);
+            if (at < 0) {
+                return false;
+            }
+            int after = at + "<svg".length();
+            if (after < head.length()) {
+                char c = head.charAt(after);
+                if (c == '>' || c == '/' || Character.isWhitespace(c)) {
+                    return true;
+                }
+            }
+            from = at + 1;
+        }
     }
 }
