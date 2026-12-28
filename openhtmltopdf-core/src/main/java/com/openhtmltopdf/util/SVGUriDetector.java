@@ -45,9 +45,16 @@ public class SVGUriDetector {
         // The media type must end there: a longer type that merely starts with
         // image/svg+xml, such as image/svg+xmlfoo, is a different media type.
         int mediaTypeEnd = "data:".length() + SVG_MIME_TYPE.length();
-        return mediaTypeEnd <= comma
-                && uri.regionMatches(true, "data:".length(), SVG_MIME_TYPE, 0, SVG_MIME_TYPE.length())
-                && (mediaTypeEnd == comma || uri.charAt(mediaTypeEnd) == ';');
+        if (!uri.regionMatches(true, "data:".length(), SVG_MIME_TYPE, 0, SVG_MIME_TYPE.length())) {
+            return false;
+        }
+
+        // White space around the media type is not part of it. The comma ends the loop.
+        while (Character.isWhitespace(uri.charAt(mediaTypeEnd))) {
+            mediaTypeEnd++;
+        }
+
+        return mediaTypeEnd == comma || uri.charAt(mediaTypeEnd) == ';';
     }
 
     /**
@@ -115,7 +122,8 @@ public class SVGUriDetector {
 
     /**
      * Returns true if the text contains an {@code svg} element start tag. The
-     * element name must end there, so {@code <svgfoo>} does not count.
+     * name must end there, so {@code <svgfoo>} does not count, or be the usual
+     * {@code svg:} prefix, whose namespace may be declared too far on to be seen.
      */
     private static boolean containsSvgElement(String head) {
         int from = 0;
@@ -125,11 +133,13 @@ public class SVGUriDetector {
                 return false;
             }
             int after = at + "<svg".length();
-            if (after < head.length()) {
-                char c = head.charAt(after);
-                if (c == '>' || c == '/' || Character.isWhitespace(c)) {
-                    return true;
-                }
+            if (after == head.length()) {
+                // The part we look at ends here, so give it the benefit of the doubt.
+                return true;
+            }
+            char c = head.charAt(after);
+            if (c == '>' || c == '/' || c == ':' || Character.isWhitespace(c)) {
+                return true;
             }
             from = at + 1;
         }
